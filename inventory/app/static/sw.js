@@ -1,4 +1,4 @@
-const CACHE = "lab-v6";
+const CACHE = "lab-v7";
 const PRECACHE = [
   "/",
   "/static/css/style.css",

@@ -146,12 +146,14 @@ def save_path_settings(docker_container=None, frontend_path=None, backend_path=N
 
 
 def get_database_path():
-    """Database path: override from path_settings if set, else default DB_PATH. On fs-dev always use DB_PATH."""
+    """Database path: override from path_settings if set and valid, else default DB_PATH. On fs-dev always use DB_PATH."""
     if _CYBER_LAB_FS_DEV:
         return DB_PATH
     overrides = _load_path_settings_file()
     path = (overrides.get("database_path") or "").strip()
-    return path or DB_PATH
+    if path and (os.path.isfile(path) or not os.path.isfile(DB_PATH)):
+        return path
+    return DB_PATH
 
 # GitHub repos to check for firmware/OS updates (owner/repo)
 FIRMWARE_REPOS_FOR_UPDATES = [

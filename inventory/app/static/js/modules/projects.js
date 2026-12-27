@@ -386,9 +386,11 @@ export function initProjects() {
     renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     container.appendChild(renderer.domElement);
-    const controls = new THREE.OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.06;
+    const controls = THREE.OrbitControls ? new THREE.OrbitControls(camera, renderer.domElement) : null;
+    if (controls) {
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+    }
     const grid = new THREE.GridHelper(240, 24, 0x30363d, 0x161b22);
     scene.add(grid);
     scene.add(new THREE.AmbientLight(0x606c88, 0.9));
