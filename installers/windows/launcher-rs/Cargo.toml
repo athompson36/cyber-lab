@@ -1,0 +1,17 @@
+[package]
+name = "cyber-lab-win"
+version = "1.0.0-beta.1"
+edition = "2021"
+description = "Native Windows x64 desktop host for Cyber-Lab (Flyover Studio Tech)"
+authors = ["Flyover Studio Tech <support@fs-tech.io>"]
+
+[[bin]]
+name = "CyberLab"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

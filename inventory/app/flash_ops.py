@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time as _time
@@ -209,13 +210,26 @@ def _chip_from_esptool_output(text):
     return chip
 
 
+def _subprocess_no_window_kwargs() -> dict:
+    """Suppress console window flashes when launching subprocesses on Windows."""
+    if os.name == "nt":
+        return {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)}
+    return {}
+
+
+def _esptool_commands() -> list[list[str]]:
+    """Prefer current interpreter's esptool module (works with embedded Windows Python), then PATH."""
+    return [[sys.executable, "-m", "esptool"], ["esptool"], ["esptool.py"]]
+
+
 def _run_esptool_read_mac(cmd, port, chip=None, timeout=5):
     """Run esptool read-mac; optional --chip. Returns (combined_stdout_stderr, returncode)."""
-    args = [cmd, "--port", port]
+    prefix = list(cmd) if isinstance(cmd, (list, tuple)) else [cmd]
+    args = prefix + ["--port", port]
     if chip:
         args.extend(["--chip", chip])
     args.append("read-mac")
-    out = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+    out = subprocess.run(args, capture_output=True, text=True, timeout=timeout, **_subprocess_no_window_kwargs())
     return (out.stdout or "") + (out.stderr or ""), out.returncode
 
 
@@ -225,12 +239,14 @@ def detect_chip_on_port(port, timeout=5):
     chip is lowercase e.g. esp32s3, or None if detection failed.
     Tries auto-detect first, then --chip esp32s3 (T-Beam 1W, T-Deck Plus), then --chip esp32.
     """
-    for cmd in ("esptool", "esptool.py"):
+    for cmd in _esptool_commands():
         try:
             last_error = None
             # Try without --chip first (auto-detect)
             try:
                 combined, rc = _run_esptool_read_mac(cmd, port, chip=None, timeout=timeout)
+                if "No module named" in combined and cmd[0] == sys.executable:
+                    continue
                 chip = _chip_from_esptool_output(combined)
                 if chip:
                     return chip, None
@@ -290,7 +306,7 @@ def list_serial_ports_with_detection(timeout_per_port=4):
 
 def _kill_esptool_on_port(port: str) -> None:
     """Kill any running esptool process that is using this port (stale from a previous timed-out request)."""
-    if not port:
+    if not port or os.name == "nt":
         return
     try:
         out = subprocess.run(
@@ -309,18 +325,22 @@ def _kill_esptool_on_port(port: str) -> None:
 
 
 def _esptool(*args, timeout=120):
-    """Run esptool with explicit kill on timeout (prefer 'esptool'; esptool.py is deprecated in v5+)."""
-    for cmd in ("esptool", "esptool.py"):
+    """Run esptool with explicit kill on timeout (supports embedded python -m esptool and PATH)."""
+    for cmd in _esptool_commands():
         try:
             proc = subprocess.Popen(
-                [cmd] + list(args),
+                cmd + list(args),
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
+                **_subprocess_no_window_kwargs(),
             )
             try:
                 stdout, stderr = proc.communicate(timeout=timeout)
-                return proc.returncode == 0, (stdout or "") + (stderr or "")
+                combined = (stdout or "") + (stderr or "")
+                if proc.returncode != 0 and "No module named" in combined and cmd[0] == sys.executable:
+                    continue
+                return proc.returncode == 0, combined
             except subprocess.TimeoutExpired:
                 proc.kill()
                 proc.wait(timeout=5)

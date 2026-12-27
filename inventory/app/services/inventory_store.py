@@ -54,6 +54,8 @@ CREATE TABLE IF NOT EXISTS items (
 
 
 def _items_dir() -> str:
+    if getattr(config_module, "DATA_DIR", "") or (os.environ.get("CYBER_LAB_INVENTORY_DIR") or "").strip():
+        return os.path.join(config_module.INVENTORY_DIR, "items")
     return os.path.join(config_module.REPO_ROOT, "inventory", "items")
 
 

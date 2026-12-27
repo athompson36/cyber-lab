@@ -1,0 +1,33 @@
+Cyber-Lab v1.0.0-beta.1 (Windows x64 Closed Beta)
+Copyright (c) 2025-2026 Flyover Studio Tech (FS-Tech)
+https://fs-tech.io
+
+SOFTWARE LICENSE & CLOSED BETA NOTICE
+
+1. Grant of License
+Flyover Studio Tech (FS-Tech) grants you a non-exclusive license to install and
+use this self-contained Windows x64 build of Cyber-Lab on your local workstations
+for embedded hardware inventory management, firmware flashing, 2D PCB / 3D CAD
+design, Workspace AI vision/projection, Fleet telemetry, EDU grading, and MCP
+agent automation in accordance with your FS-Tech Closed Beta or Perpetual License.
+
+2. Local-First Privacy & User Data
+All inventory YAML/SQLite databases, project proposals, flash backups, EDU
+submissions, and optional AI provider settings remain locally under your Windows
+user profile (%LOCALAPPDATA%\FS-Tech\Cyber-Lab\) or portable data folder. No
+hardware telemetry or local API keys are transmitted to FS-Tech.
+
+3. Bundled Open-Source Components
+This distribution bundles unmodified open-source runtimes and libraries including
+the Python 3.12 Windows Embeddable Runtime (PSF License), Node.js (MIT), Flask &
+Werkzeug (BSD-3-Clause), Waitress (ZPL-2.1), PyYAML (MIT), pySerial (BSD-3),
+esptool (GPL-2.0-or-later), pypdf (BSD-3), and Pillow (MIT-CMU).
+
+4. Hardware Safety Notice
+Flashing microcontroller firmware over USB (esptool / serial COM ports) modifies
+non-volatile flash memory on connected hardware. Always back up factory flash
+images before writing custom firmware and verify board voltage and pinouts.
+
+5. Support & Updates
+Closed Beta updates and SHA-256 verified installers are distributed exclusively
+through the FS-Tech Downloads Vault at https://fs-tech.io/account?tab=downloads.

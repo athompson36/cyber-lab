@@ -4,6 +4,7 @@ Provides context for the AI: connected device logs, historical logs, and live de
 """
 import os
 import subprocess
+import sys
 import threading
 import time
 from collections import deque
@@ -174,21 +175,27 @@ def serial_clear_buffer() -> None:
 
 
 def run_esptool_version() -> tuple[bool, str]:
-    """Run esptool --version. Returns (success, output or error)."""
-    for cmd in ("esptool", "esptool.py"):
-        try:
-            out = subprocess.run(
-                [cmd, "--version"],
-                capture_output=True,
-                text=True,
-                timeout=10,
-            )
-            text = (out.stdout or "").strip() or (out.stderr or "").strip()
-            return out.returncode == 0, text or cmd
-        except FileNotFoundError:
-            continue
-        except Exception as e:
-            return False, str(e)
+    """Run esptool version (supports esptool v4 & v5 and embedded python -m esptool)."""
+    kwargs = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)} if os.name == "nt" else {}
+    for cmd in ([sys.executable, "-m", "esptool"], ["esptool"], ["esptool.py"]):
+        for flag in ("version", "--version"):
+            try:
+                out = subprocess.run(
+                    cmd + [flag],
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                    **kwargs,
+                )
+                text = (out.stdout or "").strip() or (out.stderr or "").strip()
+                if out.returncode == 0 and text:
+                    return True, text.splitlines()[0][:200]
+                if "No module named" in text and cmd[0] == sys.executable:
+                    break
+            except FileNotFoundError:
+                break
+            except Exception as e:
+                return False, str(e)
     return False, "esptool not found (pip install esptool)"
 
 

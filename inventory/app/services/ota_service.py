@@ -24,8 +24,15 @@ def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
+def _ota_base() -> str:
+    return getattr(config_module, "DATA_DIR", "") or config_module.REPO_ROOT
+
+
 def _ota_root() -> str:
-    return os.path.join(config_module.REPO_ROOT, "ota")
+    env_ota = (os.environ.get("CYBER_LAB_OTA_DIR") or "").strip()
+    if env_ota:
+        return env_ota
+    return os.path.join(_ota_base(), "ota")
 
 
 def _channels_path() -> str:
@@ -124,14 +131,15 @@ def stage_artifact(
     previous_version = existing.get("version") if isinstance(existing, dict) and existing.get("version") != ver else (existing.get("previous_version") if isinstance(existing, dict) else None)
     history = list(existing.get("history") or []) if isinstance(existing, dict) else []
 
+    base = _ota_base()
     manifest = {
         "device_id": dev,
         "firmware_id": fw,
         "channel": ch,
         "version": ver,
         "filename": bin_name,
-        "path": os.path.relpath(dest_bin, config_module.REPO_ROOT).replace("\\", "/"),
-        "source_artifact": os.path.relpath(src_real, config_module.REPO_ROOT).replace("\\", "/"),
+        "path": os.path.relpath(dest_bin, base).replace("\\", "/"),
+        "source_artifact": os.path.relpath(src_real, base).replace("\\", "/"),
         "sha256": digest,
         "size_bytes": size_bytes,
         "notes": (notes or "").strip(),
@@ -172,7 +180,8 @@ def promote_release(
     if not src_entry:
         return False, f"No active release for {key} in channel '{src_ch}'"
 
-    src_bin = os.path.realpath(os.path.join(config_module.REPO_ROOT, src_entry["path"]))
+    base = _ota_base()
+    src_bin = os.path.realpath(os.path.join(base, src_entry["path"]))
     ota_real = os.path.realpath(_ota_root())
     if not src_bin.startswith(ota_real + os.sep) or not os.path.isfile(src_bin):
         return False, "Staged source binary is missing"
@@ -197,7 +206,7 @@ def promote_release(
         "channel": dst_ch,
         "version": ver,
         "filename": src_entry["filename"],
-        "path": os.path.relpath(dest_bin, config_module.REPO_ROOT).replace("\\", "/"),
+        "path": os.path.relpath(dest_bin, base).replace("\\", "/"),
         "source_artifact": src_entry.get("source_artifact"),
         "promoted_from": src_ch,
         "sha256": actual_sha,
@@ -247,7 +256,7 @@ def rollback_channel(
     with open(prev_manifest_path, "r", encoding="utf-8") as f:
         prev_manifest = json.load(f)
 
-    prev_bin = os.path.realpath(os.path.join(config_module.REPO_ROOT, prev_manifest["path"]))
+    prev_bin = os.path.realpath(os.path.join(_ota_base(), prev_manifest["path"]))
     if not os.path.isfile(prev_bin) or sha256_file(prev_bin) != prev_manifest.get("sha256"):
         return False, f"Rollback binary missing or failed SHA-256 verification for '{prev_ver}'"
 

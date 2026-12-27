@@ -59,13 +59,21 @@ Cyber-Lab is a local-first, containerized embedded hardware laboratory unifying 
 
 ## Quick Start
 
-### Option A — Docker Compose (Recommended for Self-Hosted Lab)
+### Option A — Native Windows 10/11 x64 Desktop App (Zero Dependencies)
+Download from the FS-Tech Downloads Vault (`https://fs-tech.io/account?tab=downloads`):
+- **Guided Setup Wizard:** `Cyber-Lab-1.0.0-beta.1-Windows-x64-Setup.exe` (NSIS Modern UI 2)
+- **Enterprise MSI:** `Cyber-Lab-1.0.0-beta.1-Windows-x64.msi` (`msiexec /i ... /qn` silent deploy)
+- **Portable Zero-Install Archive:** `Cyber-Lab-1.0.0-beta.1-Windows-x64-Portable.zip` (unzip & launch `CyberLab.exe`)
+
+Includes native Rust Win32 host (`CyberLab.exe`), embedded Python 3.12 x64 (Flask, Waitress, `esptool`, `pySerial`, `PyYAML`, `pypdf`, `Pillow`), bundled Node.js x64 + MCP Server (`cyber-lab-mcp.cmd`), and writable per-user storage under `%LOCALAPPDATA%\FS-Tech\Cyber-Lab\` (or `.\data\` in Portable mode).
+
+### Option B — Docker Compose (Recommended for Self-Hosted Linux / macOS Lab)
 ```bash
 docker compose up -d --build
 # Open http://localhost:5050
 ```
 
-### Option B — Local Python + Virtualenv
+### Option C — Local Python + Virtualenv
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
@@ -75,7 +83,7 @@ python inventory/app/app.py
 # Open http://127.0.0.1:5050
 ```
 
-### Option C — MCP Server (for AI Agents / Claude / Antigravity / Cursor)
+### Option D — MCP Server (for AI Agents / Claude / Antigravity / Cursor)
 ```bash
 cd mcp-server && npm install && npm run build
 node dist/index.js
@@ -84,6 +92,7 @@ node dist/index.js
 ---
 
 ## Verification & Quality Baseline (`v1.0.0-beta.1`)
-- **59 automated unit & integration tests** across inventory, API v1 + OpenAPI, Fleet DB + OTA, Project 3D/CAD/Maker exports, Workspace AI v2, Projection Homography, EDU Grading/LMS adapters, and Device Registry (`58 passed, 1 skipped, 0 warnings` under `-W error`).
+- **63 automated unit & integration tests** across inventory, API v1 + OpenAPI, Fleet DB + OTA, Project 3D/CAD/Maker exports, Workspace AI v2, Projection Homography, EDU Grading/LMS adapters, Device Registry, and Native Windows runtime/packaging (`62 passed, 1 skipped, 0 warnings` under `-W error`).
+- **Native Windows x64 Desktop Build:** Rust PE32+ GUI executable (`CyberLab.exe`) compiled via `cargo-xwin` (`x86_64-pc-windows-msvc`), verified NSIS Setup Wizard (`.exe`), WiX Enterprise MSI (`.msi`), and Portable Archive (`.zip`).
 - **TypeScript strict type-check & production build** passing cleanly on `mcp-server/`.
 - **PWA Offline Support**: Service Worker (`lab-v7`), `manifest.json`, and full Concept 1 icon set (`favicon.ico`, `32px`, `48px`, `180px`, `192px`, `512px`, and `1024px` iOS/watchOS asset catalog).

@@ -65,3 +65,10 @@ models/vision/*.pt
 # === Upstream firmware clones (clone into these paths per CONTEXT.md) ===
 t-beam_1w/t-beam 1w meshcore/
 t-beam_1w/meshtastic-tbeam-1w-firmware/
+
+# === Native Desktop Installers & Build Staging ===
+installers/.cache/
+installers/.generated/
+installers/.stage-windows/
+installers/windows/launcher-rs/target/
+release/

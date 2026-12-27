@@ -5,9 +5,17 @@ import os
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 # When running in Docker, set REPO_ROOT to the mounted workspace (e.g. /workspace)
 REPO_ROOT = os.environ.get("REPO_ROOT") or os.path.dirname(os.path.dirname(BASE_DIR))
-INVENTORY_DIR = os.path.join(REPO_ROOT, "inventory")
-DB_PATH = os.path.join(INVENTORY_DIR, "inventory.db")
-ARTIFACTS_DIR = os.path.join(REPO_ROOT, "artifacts")
+# Optional writable per-user data root (used by native Windows desktop app in Program Files)
+DATA_DIR = (os.environ.get("CYBER_LAB_DATA_DIR") or "").strip()
+INVENTORY_DIR = (
+    (os.environ.get("CYBER_LAB_INVENTORY_DIR") or "").strip()
+    or (os.path.join(DATA_DIR, "inventory") if DATA_DIR else os.path.join(REPO_ROOT, "inventory"))
+)
+DB_PATH = (os.environ.get("CYBER_LAB_DB_PATH") or "").strip() or os.path.join(INVENTORY_DIR, "inventory.db")
+ARTIFACTS_DIR = (
+    (os.environ.get("CYBER_LAB_ARTIFACTS_DIR") or "").strip()
+    or (os.path.join(DATA_DIR, "artifacts") if DATA_DIR else os.path.join(REPO_ROOT, "artifacts"))
+)
 # Persistent device/serial logs for AI and troubleshooting (historical logs)
 DEVICE_LOGS_DIR = os.path.join(ARTIFACTS_DIR, "device_logs")
 # Design context for PCB/3D AI: dimensions, pinout, layout per device/item (one .md per id)
@@ -191,14 +199,14 @@ FLASH_DEVICES = {
     },
 }
 
-# Backups stored here (relative to REPO_ROOT); create if missing
-BACKUPS_DIR = os.path.join(REPO_ROOT, "artifacts", "backups")
+# Backups stored here (relative to ARTIFACTS_DIR); create if missing
+BACKUPS_DIR = os.path.join(ARTIFACTS_DIR, "backups")
 
 # Firmware targets for flash UI: filter artifacts by Meshtastic / MeshCore / Launcher / Bruce / Ghost / Marauder / Flipper (folder names under artifacts/<device>/)
 FIRMWARE_TARGETS = ["meshtastic", "meshcore", "launcher", "bruce", "ghost", "marauder", "flipper_firmware", "unleashed", "roguemaster"]
 
-# Project proposals (saved in container mount under REPO_ROOT)
-PROJECT_PROPOSALS_DIR = os.path.join(REPO_ROOT, "artifacts", "project_proposals")
+# Project proposals (saved under ARTIFACTS_DIR)
+PROJECT_PROPOSALS_DIR = os.path.join(ARTIFACTS_DIR, "project_proposals")
 
 # Build config: device_id -> firmware_id -> { path, envs, optional build_subdir for PlatformIO project }
 BUILD_CONFIG = {

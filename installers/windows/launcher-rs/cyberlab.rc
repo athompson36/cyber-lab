@@ -1,0 +1,27 @@
+1 ICON "../../.generated/AppIcon.ico"
+
+1 VERSIONINFO
+FILEVERSION     1,0,0,1
+PRODUCTVERSION  1,0,0,1
+FILEOS          0x40004
+FILETYPE        0x1
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName",      "Flyover Studio Tech (FS-Tech)\0"
+      VALUE "FileDescription",  "Cyber-Lab — Local-First Hardware Lab, Firmware Forge & Vision Workbench\0"
+      VALUE "FileVersion",      "1.0.0.1\0"
+      VALUE "InternalName",     "CyberLab\0"
+      VALUE "LegalCopyright",   "Copyright (c) 2025-2026 Flyover Studio Tech (FS-Tech)\0"
+      VALUE "OriginalFilename", "CyberLab.exe\0"
+      VALUE "ProductName",      "Cyber-Lab\0"
+      VALUE "ProductVersion",   "1.0.0-beta.1\0"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0409, 1200
+  END
+END
