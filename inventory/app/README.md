@@ -101,7 +101,28 @@ With the app running (local or Docker), run all endpoint checks from repo root:
 python inventory/app/e2e_test.py http://127.0.0.1:5050
 ```
 
-Covers: `/`, settings, categories, items, Docker status/tools, updates, flash, projects (CRUD + exports). Exit code 0 = all passed.
+Covers: `/`, settings (AI + paths + ai/status + paths/status), categories, items, Docker status/tools, updates, flash, projects (CRUD + exports). Exit code 0 = all passed. If `/api/items` returns 503, run `python inventory/scripts/build_db.py` (from repo root, with PyYAML installed) to create the database.
+
+**Playwright browser E2E** (optional): opens the app in Chromium and checks tabs and status blocks.
+
+**With pipx** (recommended; avoids Python version clashes):
+
+```bash
+# From repo root; installs playwright in an isolated env and exposes inventory-e2e
+pipx install "./inventory/app[e2e]"
+# First run may download Chromium automatically
+inventory-e2e http://127.0.0.1:5050
+```
+
+Or one-off without installing: `pipx run --spec "./inventory/app[e2e]" inventory-e2e http://127.0.0.1:5050`
+
+**Without pipx** (use the same Python for pip and run):
+
+```bash
+python3 -m pip install playwright
+python3 -m playwright install chromium
+python3 inventory/app/e2e_playwright.py http://127.0.0.1:5050
+```
 
 ---
 

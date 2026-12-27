@@ -1,196 +1,70 @@
-# Full Project Audit — Cyber-Lab (ESP32)
+# Full Project Audit — Cyber-Lab
 
-**Date:** 2026-02-17  
-**Scope:** Structure, CONTEXT.md alignment, FEATURE_ROADMAP, devices, firmware, Docker, inventory, docs, and repo hygiene.
+**Date:** 2026-12-27  
+**Previous Audits:** 2026-02-17 · 2026-02-19 (`docs/PROJECT AUDIT 2026-02-19.docx`)  
+**Scope:** Git/submodule hygiene, security, Docker & `fs-dev` deployment, CI/CD, firmware builds/flashing, Flask web app, Workspace AI vision, Cyberdeck CLI, MCP server, device contracts, and docs.
 
 ---
 
 ## 1. Executive Summary
 
 | Area | Status | Summary |
-|------|--------|--------|
-| **Repo identity** | ⚠️ Inconsistent | Pushed as `athompson36/esp32`; docs/roadmap reference `cyber-lab` |
-| **CONTEXT.md alignment** | 🟡 Partial | Device contract met for sampled devices; orchestrator missing; shared/ present |
-| **Device contract** | 🟢 Compliant | t_beam_1w, t_deck_plus, heltec_t114_v4, teensy_v4 have firmware/, configs/, pinmaps/, notes/ |
-| **Firmware strategy** | 🟢 Good | Submodules for MeshCore + Meshtastic; lab overlays as patches; apply script and README |
-| **Docker** | 🟢 Present | platformio-lab Dockerfile; README, TOOLS_AND_SDK, DEPENDENCIES |
-| **Orchestrator** | 🔴 Missing | No `/orchestrator`; CONTEXT expects `lab build <device> <firmware>` |
-| **Artifacts** | 🟡 Stub | `artifacts/` exists (path_settings, backups, project_proposals, map_tiles); .gitignore excludes most |
-| **Shared** | 🟢 Present | `shared/t_beam_1w/` with RF_PA_FAN_PMU.md; README |
-| **README & license** | 🟢 Good | Root README, LICENSE (MIT), quick start, key docs |
-| **.gitignore** | 🟢 Good | .pio, build, .idf, .venv, artifacts/, tiles_*, secrets; legacy paths listed |
-| **Inventory app** | 🟢 Present | Flask app, BUILD_CONFIG in config.py; Meshtastic build path may need fix |
-| **Docs** | 🟢 Good | CONTEXT, FEATURE_ROADMAP, PROJECT_STRUCTURE, INSTALL, agent context files |
+|------|--------|---------|
+| **Repo identity & Git** | 🟢 Aligned | Remote updated to `athompson36/cyber-lab.git`; `AGENTS.md` cherry-picked; 3,155 `mcp-server/node_modules/` files removed from Git tracking. |
+| **Device contract** | 🟢 Compliant | All 19 directories under `devices/` satisfy `firmware/`, `configs/`, `pinmaps/`, `notes/`, and `DEVICE_CONTEXT.md`. |
+| **Firmware overlays** | 🟢 Compliant | Dirty MeshCore & Meshtastic submodule edits extracted into tracked patches (`meshcore/overlays/`, `meshtastic/repo/patches/`); `lab-build.sh` applies & cleans automatically. |
+| **Deploy & Docker** | 🟢 Fixed (P0) | `deploy-cyber-lab-to-fs-dev.sh` preserves `artifacts/`, `inventory.db`, and `design_context/`; `datasheet_ops.py` added to `inventory/app/Dockerfile`. |
+| **CI / GitHub Actions** | 🟢 Fixed (P0) | `build-tbeam1w.yml` now checks out `submodules: recursive` with BuildKit cache; fast `ci.yml` added for Python tests, lint, and MCP TypeScript build. |
+| **Security (LAN)** | 🟢 Hardened (P0) | Closed API key exfiltration on `base_url` change, path traversal (`project_ops`, `config_wizard_ops`, `flash_ops`, `app.py`, `mcp-server`), SSRF/memory DoS (`device_ops`), non-lab Docker container control, and JS XSS sinks; added optional `CYBER_LAB_API_TOKEN` middleware. |
+| **Build & Flash** | 🟢 Fixed (P0) | Fixed `tbeam-1w` → `t-beam-1w`, `esp32c6` chip mapping, MeshCore QIO/`boot_app0` vs Meshtastic DIO in `flash.sh` & `flash_ops.py`, `;` → `&&` in `lab-build.sh`, and Linux serial detection. |
+| **Workspace AI Vision** | 🟡 Hardened MVP | YOLOv8-seg + workmat rectification + Vision-as-primary shipped; Phase 0 moved Vision API calls off the live MJPEG thread and fixed rotated corner ordering. Full async hub/service planned in Phase 3. |
+| **Web App Architecture** | 🟠 Phase 1 Debt | `app.py` (2.8k LOC) and `app.js` (3.1k LOC) remain monolithic; YAML ↔ SQLite write paths and Gunicorn WSGI migration queued for Phase 1. |
+| **Tests** | 🟡 Baseline Added | `tests/test_phase0_security_and_fixes.py` added alongside `e2e_test.py` (now cleans up via `DELETE /api/projects/<id>`) and `e2e_playwright.py`. Broad coverage queued for Phase 1. |
 
 ---
 
-## 2. Repo and Documentation Consistency
+## 2. Phase 0 Fixes Completed (2026-12-27)
 
-### 2.1 Repo URL and naming
-
-- **Actual remote:** `https://github.com/athompson36/esp32.git`
-- **FEATURE_ROADMAP.md** and footer say: “Prepared for `https://github.com/athompson36/cyber-lab`” and “athompson36/cyber-lab”.
-- **CONTEXT.md** and **PROJECT_STRUCTURE.md** use directory name `cyber-lab/` in examples.
-
-**Recommendation:** Either rename GitHub repo to `cyber-lab` and update README, or update FEATURE_ROADMAP (and any other docs) to `athompson36/esp32` as the canonical lab repo.
-
-### 2.2 config.BUILD_CONFIG reference
-
-- **devices/t_beam_1w/firmware/README.md** says: “see `inventory/app/config.BUILD_CONFIG`”.
-- **Reality:** BUILD_CONFIG is a variable in `inventory/app/config.py`, not a file `config.BUILD_CONFIG`.
-
-**Recommendation:** Change to “see `inventory/app/config.py` (BUILD_CONFIG)” or “see `docs/AGENT_BACKEND_CONTEXT.md`”.
-
----
-
-## 3. CONTEXT.md Alignment
-
-### 3.1 Directory layout (CONTEXT § Top-Level Architecture)
-
-| Expected | Present | Notes |
-|----------|---------|--------|
-| docker/ | ✅ | Dockerfile, Dockerfile.cyberdeck, README, TOOLS_AND_SDK, DEPENDENCIES |
-| orchestrator/ | ❌ | Missing |
-| scripts/ | ✅ | install_wizard, map_tiles, schema, rebuild-containers, etc. |
-| toolchains/ | ❌ | Not present (toolchains documented in docker/ and device notes) |
-| shared/ | ✅ | shared/t_beam_1w/, README |
-| artifacts/ | ✅ | path_settings, backups, project_proposals, map_tiles; .gitignore excludes most |
-| inventory/ | ✅ | app, items, scripts, datasheets, SCHEMA |
-| ota/ | ❌ | Planned in CONTEXT; not created |
-| datasets/ | ❌ | Not at top level (map data under artifacts/, tiles_*, regions/) |
-| devices/ | ✅ | Multiple devices with contract |
-| experimental/ | ❌ | Not present |
-| legacy/ | ❌ | Not present |
-
-### 3.2 Device folder contract (CONTEXT § Device Folder Contract)
-
-Sampled devices all have the four required dirs:
-
-- **t_beam_1w:** firmware/, configs/, pinmaps/, notes/ ✅  
-- **t_deck_plus:** firmware/, configs/, pinmaps/, notes/ ✅  
-- **heltec_t114_v4:** firmware/, configs/, pinmaps/, notes/ ✅  
-- **teensy_v4:** firmware/, configs/, pinmaps/, notes/ ✅  
-
-### 3.3 Firmware layout and overlay rules
-
-- **t_beam_1w:**  
-  - `firmware/meshcore/repo` → submodule (MeshCore).  
-  - `firmware/meshtastic/repo` → lab-owned scripts, patches, docs; `repo/firmware` → submodule (Meshtastic).  
-- Overlay-only: lab changes in `meshtastic/repo/patches/` (e.g. 001-tdeck-trackball-calibration.patch) and `scripts/apply_lab_patches.sh`; upstream not edited in tree ✅  
-- Clone workflow: `git submodule update --init --recursive` then optional `apply_lab_patches.sh` ✅  
-
-### 3.4 Containers and toolchain detection
-
-- **platformio-lab:** Dockerfile present (Ubuntu 22.04, PlatformIO, esptool, pyserial).  
-- **esp-idf-lab / rust-embedded-lab / rf-lab:** Not present (roadmap/future).  
-- Toolchain detection by `platformio.ini` / `idf.py` / `Cargo.toml`: not implemented in a single “detector”; scripts and docs assume PlatformIO for current device.
-
-### 3.5 Orchestrator and artifacts
-
-- **Orchestrator:** No `orchestrator/` directory. CONTEXT expects something like `lab build <device> <firmware>`.  
-- **Artifacts:** Directory exists; structure `artifacts/<device>/<firmware>/<version>/` not enforced. path_settings.json, backups, project_proposals, map_tiles present.  
-- **Artifacts in .gitignore:** `artifacts/` is ignored except `!artifacts/README.md`; README may need to exist if you want that exception to apply.
+1. **Git & Submodule Hygiene:**
+   - Updated `origin` remote to `https://github.com/athompson36/cyber-lab.git` and cherry-picked `AGENTS.md`.
+   - Extracted MeshCore T-Beam 1W fixes into `devices/t_beam_1w/firmware/meshcore/overlays/` (`001-tbeam1w-qio-16mb-merge.patch`, `merge_tbeam1w_explicit.sh`, `apply_lab_patches.sh`) and Meshtastic `variant.h` guard into `devices/t_beam_1w/firmware/meshtastic/repo/patches/002-tbeam1w-variant-guard.patch`; restored clean submodules.
+   - Untracked `mcp-server/node_modules/` (3,155 files), added `node_modules/` and `*.egg-info/` to `.gitignore`, and removed stray build artifacts.
+2. **Production, Build & Flash Fixes:**
+   - Fixed `scripts/deploy-cyber-lab-to-fs-dev.sh` `rsync --delete` exclusions so server `artifacts/`, `inventory/inventory.db`, and `design_context/` are never wiped on deploy.
+   - Added missing `datasheet_ops.py` to `inventory/app/Dockerfile`.
+   - Fixed `BUILD_CONFIG["t_beam_1w"]["meshtastic"]["envs"]` (`tbeam-1w` → `t-beam-1w`), `lab-build.sh` build error propagation and automatic overlay application, `flash.sh` MeshCore QIO/`boot_app0` vs Meshtastic DIO handling and Linux serial detection, `flash_ops.py` `esp32c6` normalization and container build fallback, and `install_wizard.py` port (`5000` → `5050`).
+   - Fixed `mcp-server/src/index.ts` boolean `rebuild: false` handling and rebuilt `dist/index.js`.
+3. **Security Hardening:**
+   - Blocked API key exfiltration when changing `base_url` in `POST /api/settings/ai` without providing `api_key`.
+   - Restricted `POST /api/docker/containers/<id>/<action>` to lab-managed containers only (HTTP 403 otherwise).
+   - Added `realpath` containment validation in `project_ops.py`, `config_wizard_ops.py`, `flash_ops.py`, `app.py`, and `mcp-server/src/index.ts`.
+   - Added SSRF private/loopback IP blocking and streaming size cap in `device_ops.download_device_doc`.
+   - Added `safeUrl()` protocol validation and missing `escapeHtml()` calls in `inventory/app/static/js/app.js`.
+   - Added optional `CYBER_LAB_API_TOKEN` Bearer/`X-API-Key` auth guard and 64 MB `MAX_CONTENT_LENGTH`.
+   - Enforced `CONTEXT.md` Rule #5 in `delete_artifact_or_backup` (backups deletable; firmware artifacts immutable unless `allow_artifact=true`).
+4. **Stability & Concurrency Fixes:**
+   - Moved OpenAI Vision labeling onto a background daemon worker thread so `/api/workspace/stream` never stalls; snapshotted `_workspace_vision_labels` under lock; fixed rotation-stable corner ordering in `vision_ops._order_quad_corners`.
+   - Defaulted `debug_ops.get_debug_context(probe_chip=False)` and skipped `esptool` probes when Serial Monitor is active so AI chat no longer resets connected boards; added 5 MB log rotation to `serial.log`.
+   - Removed `importlib.reload(config)` from `api_flash_devices`, fixed `api_flash_ports` `in_container_no_usb` reporting on `fs-dev`, closed SQLite connection leaks in streaming/template routes, added `DELETE /api/projects/<id>`, and replaced deprecated `datetime.utcnow()`.
+5. **Registry, Device Contracts & CI:**
+   - Fixed `registry/devices/t_beam_1w.json` (`16MB`, per-firmware `qio`/`dio`), `registry/firmware/meshcore.json` (`meshcore-dev/MeshCore`, `firmware.factory.bin`), added `registry/devices/ht_mesh_pocket_10000.json`, and added missing `DEVICE_CONTEXT.md` files (`flipper_zero`, `heltec_t114_v3`, `heltec_t114_v4`, alias stub for `heltec_meshpocket_10000`).
+   - Added `submodules: recursive` + BuildKit caching to `.github/workflows/build-tbeam1w.yml` and added `.github/workflows/ci.yml`.
 
 ---
 
-## 4. Build Config and Paths
+## 3. Open Technical Debt (Tracked in Development Roadmap)
 
-### 4.1 BUILD_CONFIG (inventory/app/config.py)
-
-- **t_beam_1w / meshcore:**  
-  - path: `devices/t_beam_1w/firmware/meshcore/repo`  
-  - platformio.ini at repo root ✅  
-- **t_beam_1w / meshtastic:**  
-  - path: `devices/t_beam_1w/firmware/meshtastic/repo`  
-  - Actual PlatformIO project (platformio.ini) is in **repo/firmware**, and `scripts/build.sh` does `cd "$ROOT/firmware"` then `pio run -e tbeam-1w`.
-
-So for Meshtastic, the build working directory should be `devices/t_beam_1w/firmware/meshtastic/repo/firmware`, not `repo`. If the inventory app (or any script) runs `pio run -e tbeam-1w` with `-w /workspace/devices/t_beam_1w/firmware/meshtastic/repo`, the build will fail.
-
-**Recommendation:** Set meshtastic path in BUILD_CONFIG to `devices/t_beam_1w/firmware/meshtastic/repo/firmware`, or document that “path” is the repo root and the app must run pio from `path/firmware` for meshtastic.
+| Phase | Priority | Remaining Item |
+|-------|----------|----------------|
+| **Phase 1** | High | Decompose `inventory/app/app.py` into Flask Blueprints and `app.js` into ES modules. |
+| **Phase 1** | High | Replace Werkzeug dev server with Gunicorn/WSGI in `inventory/app/Dockerfile`. |
+| **Phase 1** | High | Resolve YAML ↔ SQLite split-brain persistence (`PUT /api/items/<id>` vs `build_db.py`). |
+| **Phase 1** | Medium | Expand `pytest` coverage across all routes & `cyberdeck_cli`; consolidate `pyproject*.toml`. |
+| **Phase 2** | Medium | Dynamic `fs-dev` USB passthrough (udev/override generator), PostgreSQL + Redis (`cyberdeck_schema.sql`), unified device registry schema, multi-device expansion, `ota/` staging. |
+| **Phase 3** | Medium | Dedicated async `vision-service` broadcaster, persisted procedures, optional custom lab-tool YOLO model, `voice-service`, and desk projection calibration. |
+| **Phase 4** | Lower | PCB & 3D Design Stack (`PCB_3D_DESIGN_STACK_SPEC.md` Phases 1–4). |
+| **Phase 5** | Lower | EDU Teacher module (`FS-Tech_Cyber-Lab_Master_Plan.md`), `rust-embedded-lab` / `rf-lab`, native iOS/watchOS companion (L16). |
 
 ---
 
-## 5. Submodules and Clone Workflow
-
-- **.gitmodules:**  
-  - `devices/t_beam_1w/firmware/meshtastic/repo/firmware` → meshtastic/firmware  
-  - `devices/t_beam_1w/firmware/meshcore/repo` → meshcore-dev/MeshCore  
-- **Clone:** `git clone --recurse-submodules` or `git submodule update --init --recursive` ✅  
-- **Lab patches:** `devices/t_beam_1w/firmware/meshtastic/repo/scripts/apply_lab_patches.sh` ✅  
-- **Docs:** READMEs under firmware/ and meshtastic/repo describe submodule + apply flow ✅  
-
----
-
-## 6. FEATURE_ROADMAP vs Current State
-
-- **L2 (per-device contract):** Implemented for sampled devices ✅  
-- **L3 (firmware layout):** t_beam_1w has meshcore + meshtastic under one device ✅  
-- **L5 (platformio-lab):** Docker image present ✅  
-- **L9 (orchestrator):** Not started ❌  
-- **L10 (artifacts versioned):** Directory present; versioned layout not implemented ❌  
-- **L12 (shared/):** Present with t_beam_1w RF/PA/fan/PMU notes ✅  
-- **G2 (root README):** Done ✅  
-- **G3 (.gitignore):** Done ✅  
-- **G4 (no secrets):** .gitignore has secrets/, .env; worth a quick scan for accidental commits.  
-- **G5 (license):** LICENSE (MIT) at root ✅  
-- **G6 (devices under devices/ with contract):** Done for key devices ✅  
-
-Update FEATURE_ROADMAP “Last updated” and status cells where appropriate (e.g. L2, L3, G2, G3, G5, G6).
-
----
-
-## 7. Security and Hygiene
-
-- **Secrets:** .gitignore includes `.env`, `.env.*`, `secrets/`, `*.local`.  
-- **Build outputs:** .pio, build, .idf, *.bin, etc. ignored ✅  
-- **Large data:** artifacts/, tiles_* ignored; CONTEXT says map datasets may be large and must not be deleted/compressed without approval.  
-
-No automated scan was run; recommend an occasional `git log -p` or secret scan on staged files.
-
----
-
-## 8. Inventory App and MCP
-
-- **Inventory:** Flask app in `inventory/app/`, Dockerfile and docker-compose, REPO_ROOT and BUILD_CONFIG in config.py.  
-- **MCP:** mcp-server (TypeScript), docker-compose, Cursor MCP docs; image name `cyber-lab-mcp` in docs.  
-- **rebuild-containers.sh:** Rebuilds inventory app and MCP server images ✅  
-
----
-
-## 9. Recommendations (Priority Order)
-
-1. **Fix Meshtastic build path** in `inventory/app/config.py`: set meshtastic path to `devices/t_beam_1w/firmware/meshtastic/repo/firmware` (or implement logic to run pio from `path/firmware` for meshtastic).
-2. **Align repo name in docs:** Decide canonical repo (esp32 vs cyber-lab) and update FEATURE_ROADMAP.md, CONTEXT.md examples, and README if needed.
-3. **Fix README reference:** In `devices/t_beam_1w/firmware/README.md`, change “config.BUILD_CONFIG” to “config.py (BUILD_CONFIG)”.
-4. **Orchestrator stub:** Add `orchestrator/` with a minimal script (e.g. `lab build <device> <firmware>`) that uses BUILD_CONFIG and platformio-lab (or document “orchestrator planned” in CONTEXT/FEATURE_ROADMAP).
-5. **Artifacts README:** Add `artifacts/README.md` if you want it tracked while rest of artifacts/ is gitignored.
-6. **FEATURE_ROADMAP:** Refresh “Last updated” and status for L2, L3, L5, L12, G2, G3, G5, G6.
-
----
-
-## 10. File and Directory Summary
-
-| Path | Purpose |
-|------|--------|
-| CONTEXT.md | Lab philosophy, device contract, containers, rules |
-| README.md | Quick start, key docs, clone/build/flash |
-| LICENSE | MIT, lab structure and docs |
-| .gitignore | Build dirs, venv, artifacts, tiles, secrets |
-| .gitmodules | Meshtastic + MeshCore submodules |
-| FEATURE_ROADMAP.md | Lab and device roadmap (update repo URL and status) |
-| PROJECT_STRUCTURE.md | Layout, stacks, dependencies |
-| current_project.md | ESP32/SBC project list |
-| devices/ | Per-device firmware, configs, pinmaps, notes |
-| docker/ | platformio-lab, cyberdeck Dockerfile, docs |
-| inventory/ | Catalog (YAML, SQLite), Flask app, device wizard |
-| mcp-server/ | MCP server for Cursor |
-| scripts/ | install_wizard, map_tiles, schema, rebuild-containers |
-| shared/ | RF/PA/fan/PMU and board notes (e.g. t_beam_1w) |
-| artifacts/ | path_settings, backups, project_proposals, map_tiles (mostly gitignored) |
-| docs/ | Specs, INSTALL, agent context |
-| regions/ | Region definitions for maps |
-| registry/ | Device registry scaffold |
-
----
-
-*End of audit.*
+*See [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md) and [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) for detailed milestones.*

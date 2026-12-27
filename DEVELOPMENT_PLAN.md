@@ -1,117 +1,106 @@
-# Systematic Development Plan — Embedded Firmware Lab
+# Systematic Development Plan — Cyber-Lab
 
-**Purpose:** Achieve [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md) in ordered phases. Stay on task via [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) and the lab MCP server.
-
----
-
-## Phase 0: Hygiene & Repo (P0)
-
-**Goal:** Repo ready for collaboration; no secrets; clear entry points.
-
-| # | Task | Roadmap ID | Done |
-|---|------|------------|------|
-| 0.1 | Root README.md (purpose, quick start, link CONTEXT) | G2 | ✅ |
-| 0.2 | Root .gitignore (build dirs, IDE, artifacts optional) | G3 | ✅ |
-| 0.3 | LICENSE (MIT) at root | G5 | ✅ |
-| 0.4 | Audit scripts/config for secrets and local paths | G4 | ✅ |
-
-**Exit criteria:** New clone can read CONTEXT and build container; no credentials in repo.
+**Purpose:** Achieve [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md) and [docs/FS-Tech_Cyber-Lab_Master_Plan.md](docs/FS-Tech_Cyber-Lab_Master_Plan.md) in ordered phases. Stay on task via [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) and the lab MCP server.  
+**Last updated:** 2026-12-27
 
 ---
 
-## Phase 1: Lab Structure & One Device (P1)
+## Completed Foundation (Historical Phases 0–4)
 
-**Goal:** T-Beam 1W fully under device contract; shared hardware knowledge in one place.
-
-| # | Task | Roadmap ID | Done |
-|---|------|------------|------|
-| 1.1 | Create `shared/` and `shared/t_beam_1w/` | L12 | ✅ |
-| 1.2 | Move T-Beam 1W RF/PA/fan/PMU notes to `shared/t_beam_1w/` | L12 | ✅ |
-| 1.3 | Create `artifacts/` (and optionally .gitkeep or README) | L10 | ✅ |
-| 1.4 | Document device layout: symlink or copy strategy for `t-beam 1w meshcore` → device firmware | L1, L3 | ✅ (migrated to devices/t_beam_1w/firmware/meshcore/repo) |
-| 1.5 | Ensure `devices/t_beam_1w/` has firmware/, configs/, pinmaps/, notes/ and all context files | L2 | ✅ (already present) |
-| 1.6 | Add configs examples for Companion, Repeater, Room Server under device | T8–T10 | ✅ |
-
-**Exit criteria:** One device (t_beam_1w) satisfies contract; `shared/` is the place for hardware intelligence; `artifacts/` exists.
+| Phase | Goal | Roadmap IDs | Status |
+|-------|------|-------------|--------|
+| **Foundations 0** | Repo hygiene, README, `.gitignore`, MIT license, no secrets | G2, G3, G4, G5 | ✅ Done |
+| **Foundations 1** | Lab structure, `t_beam_1w` contract, `shared/`, `artifacts/`, MeshCore configs | L1, L2, L3, L10, L12, T8–T10 | ✅ Done |
+| **Foundations 2** | Meshtastic T-Beam 1W build, runtime test (M11), `flash.sh`, `platformio-lab` | M1–M11, L5 | ✅ Done |
+| **Foundations 3** | Orchestrator (`lab-build.sh`), scripts, toolchain detection, `esp-idf-lab` | L6, L9, L13, L14 | ✅ Done |
+| **Foundations 4** | GitHub Actions CI (`build-tbeam1w.yml`, `ci.yml`), `CHANGELOG.md`, PWA, Cyberdeck CLI, Workspace AI MVP | G8–G11, L15, L17 MVP, §16 | ✅ Done |
 
 ---
 
-## Phase 2: Build & Test — Meshtastic T-Beam 1W (P2)
+## Roadmap Phase 0: Stabilization, Security & Hygiene (P0) — ✅ DONE (2026-12-27)
 
-**Goal:** Meshtastic firmware builds for tbeam-1w; artifact path defined; flash from host documented.
-
-| # | Task | Roadmap ID | Done |
-|---|------|------------|------|
-| 2.1 | Verify PlatformIO available (host or container) | M1 | ✅ (container) |
-| 2.2 | Clone or confirm Meshtastic firmware under lab layout | M2 | ✅ |
-| 2.3 | Apply variant template + platformio env; populate pins from pinmap | M3, M4 | ✅ |
-| 2.4 | First successful `pio run -e tbeam-1w` (or env name) | M8 | ✅ (lab-build.sh) |
-| 2.5 | Document artifact path (e.g. `.pio/build/.../firmware.bin` → `artifacts/`) | L10 | ✅ (artifacts/README.md) |
-| 2.6 | scripts/flash.sh (or equivalent) for host flash with esptool | M10 | ✅ |
-| 2.7 | platformio-lab Dockerfile built and documented | L5 | ✅ (Dockerfile present) |
-
-**Exit criteria:** Meshtastic tbeam-1w build succeeds; flash procedure documented; artifacts directory used.
+| # | Task | Status |
+|---|------|--------|
+| 0.1 | Update Git remote to `athompson36/cyber-lab`, cherry-pick `AGENTS.md`, untrack `mcp-server/node_modules/` | ✅ |
+| 0.2 | Extract dirty MeshCore & Meshtastic submodule edits into tracked overlay patches & idempotent apply scripts | ✅ |
+| 0.3 | Fix `deploy-cyber-lab-to-fs-dev.sh` `rsync --delete` excludes (preserve `artifacts/`, `inventory.db`, `design_context/`) | ✅ |
+| 0.4 | Fix `inventory/app/Dockerfile` missing `datasheet_ops.py`, `BUILD_CONFIG` env `t-beam-1w`, `lab-build.sh` error handling, `flash.sh` QIO/DIO & Linux ports, `flash_ops.py` `esp32c6`, `mcp-server` boolean `rebuild`, `install_wizard.py` port `5050` | ✅ |
+| 0.5 | Harden LAN security: API key exfil guard, Docker lab-container allowlist, path traversal checks, SSRF/streaming cap, JS `safeUrl`/escaping, optional `CYBER_LAB_API_TOKEN`, 64 MB upload limit | ✅ |
+| 0.6 | Fix Workspace blocking Vision API thread, rotated quad corner ordering, AI serial-probe resets, SQLite leaks, `DELETE /api/projects/<id>`, `serial.log` rotation | ✅ |
+| 0.7 | Reconcile `registry/` (`t_beam_1w`, `meshcore`, `ht_mesh_pocket_10000`), missing `DEVICE_CONTEXT.md` files, CI submodules + `ci.yml`, and baseline `tests/` suite | ✅ |
 
 ---
 
-## Phase 3: Orchestrator & Scripts (P3)
+## Roadmap Phase 1: Modular Architecture, Persistence & Testing (P1) — ⬜ NEXT
 
-**Goal:** Single entry point to build by device/firmware; toolchain detection for Cursor/scripts.
-
-| # | Task | Roadmap ID | Done |
-|---|------|------------|------|
-| 3.1 | Create `orchestrator/` with minimal script: `lab build <device> <firmware>` | L9 | ✅ (scripts/lab-build.sh) |
-| 3.2 | Orchestrator selects container (platformio-lab or esp-idf-lab), mounts workspace, runs build | L9 | ✅ |
-| 3.3 | Orchestrator writes build output to `artifacts/<device>/<firmware>/<version>/` | L10 | ✅ |
-| 3.4 | Top-level `scripts/` for build, flash, validate (or link from orchestrator) | L13 | ✅ |
-| 3.5 | Toolchain detection: document or implement detection of platformio.ini, idf.py, Cargo.toml | L14 | ✅ (detect-toolchain.sh) |
-
-**Exit criteria:** `lab build t_beam_1w meshtastic` (or similar) works; artifacts under `artifacts/`.
+| # | Task | Status |
+|---|------|--------|
+| 1.1 | Split `inventory/app/app.py` into Flask Blueprints (`create_app()` factory + context-managed DB) | ⬜ |
+| 1.2 | Replace Werkzeug dev server with Gunicorn/WSGI in `inventory/app/Dockerfile` | ⬜ |
+| 1.3 | Resolve YAML ↔ SQLite split-brain persistence via single `inventory_store` write path | ⬜ |
+| 1.4 | Stream containerized build jobs asynchronously (SSE) from the Web UI via `platformio-lab`/`esp-idf-lab` | ⬜ |
+| 1.5 | Split `inventory/app/static/js/app.js` into ES modules and modularize `style.css` | ⬜ |
+| 1.6 | Expand `pytest` coverage (all routes, `cyberdeck_cli`, `vision_ops`) and consolidate `pyproject*.toml` | ⬜ |
 
 ---
 
-## Phase 4: CI (Optional)
+## Roadmap Phase 2: Production `fs-dev` Fleet & Multi-Device Core (P1–P2)
 
-**Goal:** CI builds MeshCore and Meshtastic for T-Beam 1W; no flash in CI.
-
-| # | Task | Roadmap ID | Done |
-|---|------|------------|------|
-| 4.1 | CI workflow: build platformio-lab (or use prebuilt image) | G9 | ⬜ |
-| 4.2 | CI: build MeshCore T-Beam 1W variants in container | G9 | ⬜ |
-| 4.3 | CI: build Meshtastic tbeam-1w in container | G10 | ⬜ |
-| 4.4 | Artifacts as workflow outputs; no flash step | G11 | ⬜ |
-
-**Exit criteria:** Push triggers build; firmware binaries available as artifacts.
+| # | Task | Status |
+|---|------|--------|
+| 2.1 | Dynamic USB passthrough on `fs-dev` (udev symlinks / compose override generator) + `dfu-util`/`openocd` | ⬜ |
+| 2.2 | Add PostgreSQL + Redis to `docker/cyber-lab-compose.yml` implementing `scripts/schema/cyberdeck_schema.sql` | ⬜ |
+| 2.3 | Unify `devices/`, `registry/`, `device_catalog.json`, `FLASH_DEVICES`, and `BUILD_CONFIG` into one schema | ⬜ |
+| 2.4 | First-class UI build/flash/inspect workflows for T-Deck Plus, Heltec T114/MeshPocket, Lumari Watch, Flipper Zero | ⬜ |
+| 2.5 | Create `ota/` staging channels (L11) and automate MeshCore upstream tracking (MC1–MC7) | ⬜ |
 
 ---
 
-## Phase 5: Future (P4)
+## Roadmap Phase 3: Workspace AI v2, Voice Copilot & Projection (P2)
 
-**Goal:** Additional containers, OTA, more devices as needed.
-
-| # | Task | Roadmap ID | Done |
-|---|------|------------|------|
-| 5.1 | esp-idf-lab container (ESP-IDF, LVGL) if T-Deck Launcher or custom ESP32 | L6 | ✅ |
-| 5.2 | OTA staging layout under `ota/` | L11 | ⬜ |
-| 5.3 | Changelog or release notes for versioned artifacts | G8 | ⬜ |
-| 5.4 | Track MeshCore upstream roadmap (MC1–MC7); update overlays as needed | §5 | ⬜ |
-| 5.5 | Webapp for iOS / iPadOS / Android (PWA or wrapper: inventory, project planning, status) | L15 | ⬜ |
+| # | Task | Status |
+|---|------|--------|
+| 3.1 | Dedicated async `vision-service` frame broadcaster + pre-baked `yolov8n-seg.pt` + camera rotation settings | ⬜ |
+| 3.2 | Visual inventory matching, clickable overlay hotspots, and persisted step-by-step procedures | ⬜ |
+| 3.3 | Optional custom-trained local YOLOv8-seg model for bench tools and boards | ⬜ |
+| 3.4 | `voice-service`: `"Computer"` wake word → Whisper STT → intent router → Piper TTS over Redis | ⬜ |
+| 3.5 | Camera-to-projector homography calibration and `/projection` desk overlay mode (L17 Phase 2) | ⬜ |
 
 ---
 
-## Dependency Graph (concise)
+## Roadmap Phase 4: PCB & 3D Design Stack (P2–P3)
+
+| # | Task | Status |
+|---|------|--------|
+| 4.1 | Part dimensions in catalog + `design_context/` injection into AI `DESIGN:` (`placements`, `enclosure_params`) | ⬜ |
+| 4.2 | Three.js interactive primitive 3D mockup viewer in Project Planning | ⬜ |
+| 4.3 | Containerized OpenSCAD/CadQuery (STL/STEP/3MF/OBJ) and KiCad (Gerber/netlist) exporters | ⬜ |
+| 4.4 | Maker-site links & upload workflow (JLCPCB, PCBWay, OSHPark, Printables, Thingiverse, Thangs) | ⬜ |
+
+---
+
+## Roadmap Phase 5: EDU Teacher Module, Specialized Toolchains & Native Clients (P3–P4)
+
+| # | Task | Status |
+|---|------|--------|
+| 5.1 | Modular `modules/edu/`: 4K document capture, deskew, OCR/handwriting, AI pre-grading, review workflow, archive | ⬜ |
+| 5.2 | EDU assignment/student analytics + `GradebookAdapter` (Google Classroom, Canvas, PowerSchool, Skyward) | ⬜ |
+| 5.3 | Add `rust-embedded-lab` (L7) and `rf-lab` (L8) containers + toolchain detection | ⬜ |
+| 5.4 | Versioned `/api/v1` + native iOS/watchOS companion app with voice/text AI chat (L16) | ⬜ |
+
+---
+
+## Dependency Graph
 
 ```
-Phase 0 ──► Phase 1 ──► Phase 2 ──► Phase 3 ──► Phase 4
-   │            │            │            │            │
-   └────────────┴────────────┴────────────┴────────────┴──► Phase 5 (parallel / future)
+Phase 0 (Done) ──► Phase 1 ──► Phase 2 ──┬──► Phase 3 ──┐
+                                         └──► Phase 4 ──┴──► Phase 5
 ```
 
 ---
 
 ## How to Use This Plan
 
-1. **Current focus:** See [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) for "current phase" and "next actions".
-2. **Track progress:** Mark tasks ✅ in this file (or use MCP server / project board later).
-3. **Before starting a task:** Check roadmap ID and dependency (phase order).
-4. **After a task:** Update PROJECT_CONTEXT.md if the current phase or next actions change.
+1. **Current focus:** See [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) for current phase and next actions.
+2. **Track progress:** Mark tasks ✅ as completed and keep [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) in sync.
+3. **Verify before advancing:** Run `python -m unittest discover -s tests -v` (or `pytest`) and `cd mcp-server && npx tsc --noEmit`.

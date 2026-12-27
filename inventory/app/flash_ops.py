@@ -119,8 +119,14 @@ def _chip_from_esptool_output(text):
         return "esp32s3"
     if chip.startswith("esp32s2"):
         return "esp32s2"
-    if chip.startswith("esp32c3") or chip.startswith("esp32c6"):
-        return "esp32c3"  # esptool uses esp32c3 for C3/C6
+    if chip.startswith("esp32c6"):
+        return "esp32c6"
+    if chip.startswith("esp32c3"):
+        return "esp32c3"
+    if chip.startswith("esp32c2"):
+        return "esp32c2"
+    if chip.startswith("esp32h2"):
+        return "esp32h2"
     if chip.startswith("esp32"):
         return "esp32"
     return chip
@@ -369,11 +375,20 @@ def _chunked_read_flash(chip: str, port: str, start_addr: int, total_size: int, 
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
-def _write_flash_args(dev: dict):
-    """Extra esptool write-flash args from device (flash_mode, flash_size) if set."""
+def _write_flash_args(dev: dict, bin_path: str = ""):
+    """Extra esptool write-flash args from device (flash_mode, flash_size) if set.
+    Respects per-firmware flash_mode overrides (e.g. meshtastic=dio vs meshcore=qio on t_beam_1w)."""
     args = []
-    if dev.get("flash_mode"):
-        args.extend(("--flash_mode", dev["flash_mode"]))
+    flash_mode = dev.get("flash_mode")
+    fw_modes = dev.get("firmware_flash_modes") or {}
+    if fw_modes and bin_path:
+        low_path = bin_path.lower()
+        for fw_key, mode in fw_modes.items():
+            if fw_key.lower() in low_path and mode:
+                flash_mode = mode
+                break
+    if flash_mode:
+        args.extend(("--flash_mode", flash_mode))
     if dev.get("flash_size"):
         args.extend(("--flash_size", dev["flash_size"]))
     return args
@@ -389,7 +404,7 @@ def restore_flash(port: str, device_id: str, bin_path: str):
     if not os.path.isfile(bin_path):
         return False, f"File not found: {bin_path}"
     chip = dev["chip"]
-    extra = _write_flash_args(dev)
+    extra = _write_flash_args(dev, bin_path)
     ok, msg = _esptool(
         "--chip", chip,
         "--port", port,
@@ -409,7 +424,7 @@ def flash_firmware(port: str, device_id: str, bin_path: str, addr: str = "0x0"):
     if not os.path.isfile(bin_path):
         return False, f"File not found: {bin_path}"
     chip = dev["chip"]
-    extra = _write_flash_args(dev)
+    extra = _write_flash_args(dev, bin_path)
     ok, msg = _esptool(
         "--chip", chip,
         "--port", port,
@@ -528,11 +543,12 @@ def build_firmware(device_id: str, firmware_id: str, env_name: str, patch_paths=
             )
             if r.returncode != 0:
                 return False, (r.stderr or r.stdout or "git checkout failed")[:300]
+            repo_real = os.path.realpath(os.path.join(REPO_ROOT, path))
             for rel in patch_paths:
-                # Patch file is at repo_dir/rel; we apply from work_dir with -p1
-                patch_abs = os.path.join(REPO_ROOT, path, rel)
-                if not os.path.isfile(patch_abs):
-                    return False, f"Patch not found: {rel}"
+                # Patch file must resolve inside repo_dir (prevent path traversal)
+                patch_abs = os.path.realpath(os.path.join(repo_real, rel))
+                if not patch_abs.startswith(repo_real + os.sep) or not os.path.isfile(patch_abs):
+                    return False, f"Patch not found or invalid path: {rel}"
                 with open(patch_abs, "rb") as f:
                     r = subprocess.run(
                         ["git", "apply", "-p1", "--verbose"],
@@ -592,15 +608,51 @@ def build_firmware(device_id: str, firmware_id: str, env_name: str, patch_paths=
                     subprocess.run(["git", "checkout", "-f", "."], cwd=work_dir, capture_output=True, timeout=10)
                 return False, str(e)[:300]
         else:
-            return False, "PlatformIO not found (pip install platformio)"
+            # No host PlatformIO binary (e.g. inside cyber-lab-web container): delegate to scripts/lab-build.sh (platformio-lab)
+            script = os.path.join(REPO_ROOT, "scripts", "lab-build.sh")
+            if os.path.isfile(script):
+                ts_ver = f"build_{re.sub(r'[^\\w\\-]', '_', env_name)}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+                try:
+                    r = subprocess.run(
+                        [script, device_id, firmware_id, env_name, ts_ver],
+                        cwd=REPO_ROOT,
+                        capture_output=True,
+                        text=True,
+                        timeout=timeout,
+                    )
+                    if r.returncode != 0:
+                        return False, (r.stderr or r.stdout or "Container build failed")[:500]
+                    art_dir = os.path.join(ARTIFACTS_DIR, device_id, firmware_id, ts_ver)
+                    factory = os.path.join(art_dir, "firmware.factory.bin")
+                    fw_bin = os.path.join(art_dir, "firmware.bin")
+                    if os.path.isfile(factory):
+                        return True, os.path.relpath(factory, REPO_ROOT)
+                    if os.path.isfile(fw_bin):
+                        return True, os.path.relpath(fw_bin, REPO_ROOT)
+                    return True, os.path.relpath(art_dir, REPO_ROOT)
+                except subprocess.TimeoutExpired:
+                    return False, "Container build timed out"
+                except Exception as e:
+                    return False, str(e)[:300]
+            return False, "PlatformIO not found (install platformio or build via platformio-lab Docker image)"
         # Copy to artifacts/<device_id>/<firmware_id>/build_<env>_<timestamp>/
         ts = datetime.now().strftime("%Y%m%d_%H%M%S")
         safe_env = re.sub(r"[^\w\-]", "_", env_name)
         artifact_subdir = os.path.join(ARTIFACTS_DIR, device_id, firmware_id, f"build_{safe_env}_{ts}")
         os.makedirs(artifact_subdir, exist_ok=True)
-        dest = os.path.join(artifact_subdir, bin_name)
-        shutil.copy2(out_bin, dest)
-        return True, os.path.relpath(dest, REPO_ROOT)
+        # Prefer merged factory image for MeshCore when available so flashing at 0x0 boots reliably
+        factory_candidates = [
+            os.path.join(pio_build_dir, "firmware.factory.bin"),
+            os.path.join(pio_build_dir, "firmware-merged.bin"),
+        ]
+        dest_primary = os.path.join(artifact_subdir, bin_name)
+        shutil.copy2(out_bin, dest_primary)
+        for cand in factory_candidates:
+            if os.path.isfile(cand):
+                dest_factory = os.path.join(artifact_subdir, "firmware.factory.bin")
+                shutil.copy2(cand, dest_factory)
+                return True, os.path.relpath(dest_factory, REPO_ROOT)
+        return True, os.path.relpath(dest_primary, REPO_ROOT)
     finally:
         if applied:
             subprocess.run(["git", "checkout", "-f", "."], cwd=work_dir, capture_output=True, timeout=10)
@@ -718,9 +770,11 @@ def list_artifacts_and_backups(firmware_filter=None):
     return results
 
 
-def delete_artifact_or_backup(rel_path: str):
+def delete_artifact_or_backup(rel_path: str, allow_artifact: bool = False):
     """
-    Delete a backup or artifact .bin file. rel_path is relative to REPO_ROOT (e.g. from list_artifacts_and_backups).
+    Delete a backup (or explicitly confirmed artifact) .bin file.
+    Per CONTEXT.md Rule #5 ("Artifacts are never deleted"), only files under artifacts/backups/
+    can be deleted unless allow_artifact=True is explicitly requested.
     Returns (success, error_message).
     """
     if not rel_path or not rel_path.strip():
@@ -732,10 +786,14 @@ def delete_artifact_or_backup(rel_path: str):
     try:
         full = os.path.realpath(full)
         artifacts_real = os.path.realpath(ARTIFACTS_DIR)
+        backups_real = os.path.realpath(BACKUPS_DIR)
     except OSError:
         return False, "Invalid path"
-    if not full.startswith(artifacts_real + os.sep) and full != artifacts_real:
+    if not full.startswith(artifacts_real + os.sep):
         return False, "Path must be under artifacts"
+    is_backup = full.startswith(backups_real + os.sep)
+    if not is_backup and not allow_artifact:
+        return False, "Firmware artifacts are immutable (CONTEXT.md Rule #5). Only backups can be deleted without allow_artifact=true."
     if not os.path.isfile(full):
         return False, "File not found"
     try:

@@ -5,13 +5,17 @@
   "radios": ["SX1262 LoRa 868/915 MHz", "1W PA"],
   "display": "SH1106 OLED 128×64 I2C",
   "battery": "7.4V 2S LiPo, JST; AXP2101 PMU (optional)",
-  "storage": "internal flash 8MB; no SD",
+  "storage": "internal flash 16MB; no SD",
   "flash_methods": ["usb_direct"],
   "compatible_firmware": ["meshcore", "meshtastic"],
   "capability": {
     "chip": "esp32s3",
-    "flash_size": "8MB",
-    "flash_mode": "dio",
+    "flash_size": "16MB",
+    "flash_mode": "qio",
+    "firmware_flash_modes": {
+      "meshcore": "qio",
+      "meshtastic": "dio"
+    },
     "rf_bands": ["868", "915"],
     "can_support": false,
     "sd_support": false,

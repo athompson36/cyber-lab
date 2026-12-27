@@ -27,6 +27,19 @@ def _safe_id(s):
     return re.sub(r"[^\w\-]", "_", (s or "").strip())[:80] or "project"
 
 
+def _proposal_path(proposal_id):
+    """Resolve proposal JSON path safely inside PROJECT_PROPOSALS_DIR, or return None if invalid."""
+    raw = (proposal_id or "").strip()
+    if not raw or not re.match(r"^[A-Za-z0-9_\-]+$", raw):
+        return None
+    ensure_proposals_dir()
+    base = os.path.realpath(PROJECT_PROPOSALS_DIR)
+    candidate = os.path.realpath(os.path.join(base, raw + ".json"))
+    if not candidate.startswith(base + os.sep):
+        return None
+    return candidate
+
+
 def list_proposals():
     """Return list of { id, title, updated_at } sorted by updated_at desc."""
     ensure_proposals_dir()
@@ -53,9 +66,8 @@ def list_proposals():
 
 def load_proposal(proposal_id):
     """Load full proposal by id. Returns dict or None."""
-    ensure_proposals_dir()
-    path = os.path.join(PROJECT_PROPOSALS_DIR, proposal_id + ".json")
-    if not os.path.isfile(path):
+    path = _proposal_path(proposal_id)
+    if not path or not os.path.isfile(path):
         return None
     try:
         with open(path, "r", encoding="utf-8") as f:
@@ -67,17 +79,33 @@ def load_proposal(proposal_id):
 def save_proposal(data):
     """Save proposal. data must have 'id' or we generate one; 'title' used for filename. Returns id."""
     ensure_proposals_dir()
-    proposal_id = (data.get("id") or "").strip()
-    if not proposal_id:
+    raw_id = (data.get("id") or "").strip()
+    if not raw_id:
         proposal_id = _safe_id(data.get("title") or "project") + "_" + str(uuid.uuid4())[:8]
-        data["id"] = proposal_id
+    else:
+        proposal_id = _safe_id(raw_id)
+    data["id"] = proposal_id
     data["updated_at"] = str(int(time.time()))
     if "created_at" not in data:
         data["created_at"] = data["updated_at"]
-    path = os.path.join(PROJECT_PROPOSALS_DIR, proposal_id + ".json")
+    path = _proposal_path(proposal_id)
+    if not path:
+        raise ValueError("Invalid proposal id")
     with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2, ensure_ascii=False)
     return proposal_id
+
+
+def delete_proposal(proposal_id):
+    """Delete a saved proposal by id. Returns True if deleted, False if not found or invalid."""
+    path = _proposal_path(proposal_id)
+    if not path or not os.path.isfile(path):
+        return False
+    try:
+        os.remove(path)
+        return True
+    except OSError:
+        return False
 
 
 def get_controllers_in_inventory(conn):

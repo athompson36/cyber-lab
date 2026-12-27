@@ -1,0 +1,298 @@
+diff --git a/boards/t_beam_1w.json b/boards/t_beam_1w.json
+index 03e890a..ad6aea5 100644
+--- a/boards/t_beam_1w.json
++++ b/boards/t_beam_1w.json
+@@ -1,51 +1 @@
+-{
+-  "build": {
+-    "arduino": {
+-      "ldscript": "esp32s3_out.ld",
+-      "partitions": "min_spiffs.csv",
+-      "memory_type": "qio_opi"
+-    },
+-    "core": "esp32",
+-    "extra_flags": [
+-      "-DARDUINO_LILYGO_T_BEAM_S3",
+-      "-DBOARD_HAS_PSRAM",
+-      "-DARDUINO_USB_CDC_ON_BOOT=1"
+-    ],
+-    "f_cpu": "240000000L",
+-    "f_flash": "80000000L",
+-    "flash_mode": "dio",
+-    "hwids": [
+-      [
+-        "0x303A",
+-        "0x1001"
+-      ]
+-    ],
+-    "mcu": "esp32s3",
+-    "variant": "esp32s3"
+-  },
+-  "connectivity": [
+-    "wifi",
+-    "bluetooth"
+-  ],
+-  "debug": {
+-    "default_tool": "esp-builtin",
+-    "onboard_tools": [
+-      "esp-builtin"
+-    ],
+-    "openocd_target": "esp32s3.cfg"
+-  },
+-  "frameworks": [
+-    "arduino",
+-    "espidf"
+-  ],
+-  "name": "LilyGo T-Beam 1W (ESP32-S3)",
+-  "upload": {
+-    "flash_size": "4MB",
+-    "maximum_ram_size": 327680,
+-    "maximum_size": 4194304,
+-    "require_upload_port": true,
+-    "speed": 921600
+-  },
+-  "url": "https://www.lilygo.cc/products/t-beam-1w",
+-  "vendor": "LilyGo"
+-}
++{"build":{"arduino":{"ldscript":"esp32s3_out.ld","partitions":"min_spiffs.csv","memory_type":"qio_opi"},"core":"esp32","extra_flags":["-DARDUINO_LILYGO_T_BEAM_S3","-DBOARD_HAS_PSRAM","-DARDUINO_USB_CDC_ON_BOOT=1"],"f_cpu":"240000000L","f_flash":"80000000L","flash_mode":"qio","hwids":[["0x303A","0x1001"]],"mcu":"esp32s3","variant":"esp32s3"},"connectivity":["wifi","bluetooth"],"debug":{"default_tool":"esp-builtin","onboard_tools":["esp-builtin"],"openocd_target":"esp32s3.cfg"},"frameworks":["arduino","espidf"],"name":"LilyGo T-Beam 1W (ESP32-S3)","upload":{"flash_size":"16MB","maximum_ram_size":327680,"maximum_size":16777216,"require_upload_port":true,"speed":921600},"url":"https://www.lilygo.cc/products/t-beam-1w","vendor":"LilyGo"}
+diff --git a/create_webflasher_bins.sh b/create_webflasher_bins.sh
+index 68eaa50..b23a60c 100755
+--- a/create_webflasher_bins.sh
++++ b/create_webflasher_bins.sh
+@@ -11,9 +11,10 @@ FLASH_FREQ="80m"
+ FLASH_SIZE="16MB"  # T-Beam 1W has 16MB flash, not 4MB!
+ VERSION="v1.12.0"
+ 
+-# Paths
+-BUILD_DIR=".pio/build"
+-OUTPUT_DIR="webflasher/merged"
++# Paths (use absolute so project dirs with spaces work)
++SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
++BUILD_DIR="${SCRIPT_DIR}/.pio/build"
++OUTPUT_DIR="${SCRIPT_DIR}/webflasher/merged"
+ BOOT_APP0="$HOME/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin"
+ 
+ # Create output directory if it doesn't exist
+@@ -22,7 +23,8 @@ mkdir -p "$OUTPUT_DIR"
+ echo "Creating MeshCore Web Flasher binaries..."
+ echo "==========================================="
+ 
+-# Function to create merged binary
++# Function to build merge target and copy to webflasher with correct name
++# Uses PlatformIO's merge (includes boot_app0 at 0xe000) so no separate esptool/pyserial needed
+ create_merged_bin() {
+     local env_name=$1
+     local output_name=$2
+@@ -30,50 +32,23 @@ create_merged_bin() {
+     echo ""
+     echo "Building: $output_name"
+     
+-    local bootloader="${BUILD_DIR}/${env_name}/bootloader.bin"
+-    local partitions="${BUILD_DIR}/${env_name}/partitions.bin"
+-    local firmware="${BUILD_DIR}/${env_name}/firmware.bin"
++    local merged_src="${BUILD_DIR}/${env_name}/firmware-merged.bin"
+     local output="${OUTPUT_DIR}/${output_name}"
+     
+-    # Check if all required files exist
+-    if [ ! -f "$bootloader" ]; then
+-        echo "ERROR: Bootloader not found at $bootloader"
+-        echo "Please build the firmware first: pio run -e $env_name"
++    # Run PlatformIO merge target (builds firmware.bin + mergebin -> firmware-merged.bin)
++    if ! pio run -e "$env_name" -t mergebin; then
++        echo "ERROR: Build/merge failed for $env_name"
++        echo "       Run: pio run -e $env_name"
+         return 1
+     fi
+     
+-    if [ ! -f "$partitions" ]; then
+-        echo "ERROR: Partitions not found at $partitions"
++    if [ ! -f "$merged_src" ]; then
++        echo "ERROR: Merged binary not found at $merged_src"
+         return 1
+     fi
+     
+-    if [ ! -f "$firmware" ]; then
+-        echo "ERROR: Firmware not found at $firmware"
+-        return 1
+-    fi
+-    
+-    if [ ! -f "$BOOT_APP0" ]; then
+-        echo "ERROR: boot_app0.bin not found at $BOOT_APP0"
+-        return 1
+-    fi
+-    
+-    # Create merged binary with all components including boot_app0.bin
+-    python3 -m esptool --chip "$CHIP" merge_bin \
+-        -o "$output" \
+-        --flash_mode "$FLASH_MODE" \
+-        --flash_freq "$FLASH_FREQ" \
+-        --flash_size "$FLASH_SIZE" \
+-        0x0 "$bootloader" \
+-        0x8000 "$partitions" \
+-        0xe000 "$BOOT_APP0" \
+-        0x10000 "$firmware"
+-    
+-    if [ $? -eq 0 ]; then
+-        echo "✓ Created: $output ($(ls -lh "$output" | awk '{print $5}'))"
+-    else
+-        echo "✗ Failed to create $output"
+-        return 1
+-    fi
++    cp "$merged_src" "$output"
++    echo "✓ Created: $output ($(ls -lh "$output" | awk '{print $5}'))"
+ }
+ 
+ # Create binaries for all three firmware types
+diff --git a/merge-bin.py b/merge-bin.py
+index e125afd..a21eb6b 100644
+--- a/merge-bin.py
++++ b/merge-bin.py
+@@ -6,35 +6,61 @@ import os
+ 
+ Import("env", "projenv")
+ 
++
++def _quote_arg(s):
++    """Quote argument for shell so paths with spaces work (e.g. 't-beam 1w meshcore')."""
++    s = str(s)
++    if " " in s or "/" in s or "\\" in s or '"' in s:
++        return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
++    return s
++
++
+ board_config = env.BoardConfig()
+ firmware_bin = "${BUILD_DIR}/${PROGNAME}.bin"
+ merged_bin = os.environ.get("MERGED_BIN_PATH", "${BUILD_DIR}/${PROGNAME}-merged.bin")
+ 
+ 
+ def merge_bin_action(source, target, env):
+-    flash_images = [
+-        *env.Flatten(env.get("FLASH_EXTRA_IMAGES", [])),
+-        "$ESP32_APP_OFFSET",
+-        source[0].get_abspath(),
++    extra = list(env.Flatten(env.get("FLASH_EXTRA_IMAGES", [])))
++    app_offset = "$ESP32_APP_OFFSET"
++    app_path = source[0].get_abspath()
++
++    # CRITICAL: Ensure boot_app0 at 0xe000 (ESP32-S3 won't boot without it).
++    # Platform FLASH_EXTRA_IMAGES may omit it; inject from framework.
++    boot_app0_path = None
++    try:
++        pkg = env.PioPlatform().get_package_dir("framework-arduinoespressif32")
++        boot_app0_path = os.path.join(pkg, "tools", "partitions", "boot_app0.bin")
++        if not os.path.isfile(boot_app0_path):
++            boot_app0_path = None
++    except Exception:
++        pass
++    # Build merge list: extra (bootloader, partitions...) then 0xe000 boot_app0 then app
++    flash_images = list(extra)
++    if boot_app0_path:
++        flash_images.append("0xe000")
++        flash_images.append(boot_app0_path)
++    flash_images.append(app_offset)
++    flash_images.append(app_path)
++
++    merge_parts = [
++        '"$PYTHONEXE"',
++        '"$OBJCOPY"',
++        "--chip",
++        board_config.get("build.mcu", "esp32"),
++        "merge_bin",
++        "-o",
++        _quote_arg(merged_bin),
++        "--flash_mode",
++        board_config.get("build.flash_mode", "dio"),
++        "--flash_freq",
++        "${__get_board_f_flash(__env__)}",
++        "--flash_size",
++        board_config.get("upload.flash_size", "4MB"),
+     ]
+-    merge_cmd = " ".join(
+-        [
+-            '"$PYTHONEXE"',
+-            '"$OBJCOPY"',
+-            "--chip",
+-            board_config.get("build.mcu", "esp32"),
+-            "merge_bin",
+-            "-o",
+-            merged_bin,
+-            "--flash_mode",
+-            board_config.get("build.flash_mode", "dio"),
+-            "--flash_freq",
+-            "${__get_board_f_flash(__env__)}",
+-            "--flash_size",
+-            board_config.get("upload.flash_size", "4MB"),
+-            *flash_images,
+-        ]
+-    )
++    for item in flash_images:
++        merge_parts.append(_quote_arg(item))
++    merge_cmd = " ".join(merge_parts)
+     env.Execute(merge_cmd)
+ 
+ 
+diff --git a/variants/lilygo_tbeam_1w_SX1262/platformio.ini b/variants/lilygo_tbeam_1w_SX1262/platformio.ini
+index e863911..b37fdbc 100644
+--- a/variants/lilygo_tbeam_1w_SX1262/platformio.ini
++++ b/variants/lilygo_tbeam_1w_SX1262/platformio.ini
+@@ -45,6 +45,7 @@ build_src_filter = ${esp32_base.build_src_filter}
+   +<helpers/esp32/TBeamBoard.cpp>
+   +<helpers/sensors>
+ board_build.partitions = min_spiffs.csv ; get around 4mb flash limit (conservative)
++board_build.flash_mode = qio   ; match bootloader; required for ESP32-S3 16MB
+ lib_deps =
+   ${esp32_base.lib_deps}
+   lewisxhe/XPowersLib @ ^0.2.7
+@@ -54,6 +55,7 @@ lib_deps =
+ ; === LILYGO T-Beam 1W with SX1262 environments ===
+ [env:T_Beam_1W_SX1262_repeater]
+ extends = T_Beam_1W_SX1262
++board_build.flash_mode = qio
+ build_flags =
+   ${T_Beam_1W_SX1262.build_flags}
+   -D ADVERT_NAME='"T-Beam 1W SX1262 Repeater"'
+diff --git a/webflasher/README.md b/webflasher/README.md
+index 4830c3b..21f6cc7 100644
+--- a/webflasher/README.md
++++ b/webflasher/README.md
+@@ -52,10 +52,9 @@ This file initializes the OTA data partition, telling the bootloader which app p
+ 
+ ### Using the Helper Script
+ 
+-A convenience script is provided in the project root:
++A convenience script is provided in the project root. From the repository root:
+ 
+ ```bash
+-cd /home/chuck/Desktop/T-Beam1watt
+ ./create_webflasher_bins.sh
+ ```
+ 
+@@ -79,7 +78,7 @@ python3 -m esptool --chip esp32s3 merge_bin \
+   -o webflasher/merged/T-Beam-1W-CompanionBLE-v1.12.0.bin \
+   --flash_mode qio \
+   --flash_freq 80m \
+-  --flash_size 4MB \
++  --flash_size 16MB \
+   0x0 .pio/build/T_Beam_1W_SX1262_companion_radio_ble/bootloader.bin \
+   0x8000 .pio/build/T_Beam_1W_SX1262_companion_radio_ble/partitions.bin \
+   0xe000 ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin \
+@@ -96,7 +95,7 @@ python3 -m esptool --chip esp32s3 image_info webflasher/merged/T-Beam-1W-Compani
+ 
+ You should see:
+ - **Flash mode: QIO** (not "Invalid")
+-- Flash size: 4MB
++- Flash size: 16MB (T-Beam 1W)
+ - Flash freq: 80m
+ - No validation errors
+ 
+@@ -153,8 +152,8 @@ A `manifest.json` file is provided in this directory that specifies the correct
+ ## Version History
+ 
+ - **v1.12.0** - Created proper merged binaries with:
+-  - DIO flash mode (matching PlatformIO)
+-  - 4MB flash size (matching PlatformIO)
++  - QIO flash mode (required for ESP32-S3)
++  - 16MB flash size (T-Beam 1W specific)
+   - boot_app0.bin at 0xe000 (critical for boot)
+   - All components at correct offsets
+   - Tested and working via esptool at offset 0x0

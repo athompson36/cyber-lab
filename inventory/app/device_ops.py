@@ -1,9 +1,12 @@
 """Device wizard: catalog and scaffold devices/ + registry/ from template.
 Also: agent helpers to download device docs, SDK install, and place them in correct structure."""
+import ipaddress
 import json
 import os
 import re
+import socket
 import subprocess
+import urllib.error
 import urllib.request
 from urllib.parse import urlparse
 
@@ -563,6 +566,36 @@ def _sanitize_doc_basename(name: str, ext: str = "") -> str:
     return base or "doc.pdf"
 
 
+def _validate_public_http_url(url: str) -> tuple[bool, str]:
+    """Validate that url is http(s) and does not resolve to private/loopback/link-local IPs (SSRF protection)."""
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return False, "Invalid HTTP(S) URL"
+    host = parsed.hostname.strip().lower()
+    if host in ("localhost", "localhost.localdomain") or host.endswith(".local"):
+        return False, "Refusing to fetch from local hostname"
+    try:
+        infos = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80), type=socket.SOCK_STREAM)
+    except socket.gaierror:
+        return False, f"Cannot resolve host: {host}"
+    for info in infos:
+        ip_str = info[4][0]
+        try:
+            ip_obj = ipaddress.ip_address(ip_str)
+        except ValueError:
+            return False, "Invalid resolved IP"
+        if (
+            ip_obj.is_private
+            or ip_obj.is_loopback
+            or ip_obj.is_link_local
+            or ip_obj.is_multicast
+            or ip_obj.is_reserved
+            or ip_obj.is_unspecified
+        ):
+            return False, "Refusing to fetch from private or internal network address"
+    return True, ""
+
+
 def download_device_doc(
     device_id: str,
     url: str,
@@ -588,13 +621,31 @@ def download_device_doc(
     url = (url or "").strip()
     if not url or not url.startswith(("http://", "https://")):
         return False, "Invalid URL"
+    ok_url, url_err = _validate_public_http_url(url)
+    if not ok_url:
+        return False, url_err
 
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "cyber-lab-agent/1.0"})
         with urllib.request.urlopen(req, timeout=DOWNLOAD_TIMEOUT) as resp:
-            data = resp.read()
-            if len(data) > MAX_DOC_SIZE_BYTES:
-                return False, f"File too large (max {MAX_DOC_SIZE_BYTES // (1024*1024)} MB)"
+            # Verify final URL after redirects is still public
+            final_url = resp.geturl()
+            if final_url and final_url != url:
+                ok_final, final_err = _validate_public_http_url(final_url)
+                if not ok_final:
+                    return False, final_err
+            # Stream in bounded chunks to avoid memory exhaustion DoS
+            chunks = []
+            total = 0
+            while True:
+                chunk = resp.read(65536)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > MAX_DOC_SIZE_BYTES:
+                    return False, f"File too large (max {MAX_DOC_SIZE_BYTES // (1024*1024)} MB)"
+                chunks.append(chunk)
+            data = b"".join(chunks)
             content_type = (resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
             suggested = (suggested_filename or "").strip()
             if not suggested:

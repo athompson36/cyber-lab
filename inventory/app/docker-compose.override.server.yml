@@ -1,0 +1,12 @@
+# Copy this to docker-compose.override.yml on the host that has the webcam
+# (e.g. fs-dev / 192.168.4.100) so the Workspace tab can use the camera.
+#
+#   cp docker-compose.override.server.yml docker-compose.override.yml
+#
+# Then from repo root:
+#   docker compose -f inventory/app/docker-compose.yml -f inventory/app/docker-compose.override.yml up -d --build
+
+services:
+  inventory:
+    devices:
+      - /dev/video0:/dev/video0

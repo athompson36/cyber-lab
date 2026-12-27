@@ -75,13 +75,16 @@ def _is_convex_quad(pts: np.ndarray) -> bool:
 
 
 def _order_quad_corners(pts: np.ndarray) -> np.ndarray:
-    """Order 4 corners as TL, TR, BR, BL (top-left, top-right, bottom-right, bottom-left)."""
+    """Order 4 corners as TL, TR, BR, BL (top-left, top-right, bottom-right, bottom-left).
+    Uses sum (x+y) and difference (y-x) for rotation-stable corner assignment."""
     pts = np.array(pts, dtype=np.float32).reshape(4, 2)
-    center = pts.mean(axis=0)
-    def angle_key(p):
-        return np.arctan2(p[1] - center[1], p[0] - center[0])
-    ordered = sorted(pts.tolist(), key=lambda p: angle_key(np.array(p)))
-    return np.array(ordered, dtype=np.float32)
+    s = pts.sum(axis=1)
+    diff = pts[:, 1] - pts[:, 0]
+    tl = pts[int(np.argmin(s))]
+    br = pts[int(np.argmax(s))]
+    tr = pts[int(np.argmin(diff))]
+    bl = pts[int(np.argmax(diff))]
+    return np.array([tl, tr, br, bl], dtype=np.float32)
 
 
 def rectify_frame(frame_bgr, quad: np.ndarray) -> tuple[np.ndarray, np.ndarray] | None:

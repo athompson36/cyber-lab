@@ -2,9 +2,10 @@
 """
 Inventory management web app with search, filters, and optional AI query.
 Run from repo root: python inventory/app/app.py
-Then open http://127.0.0.1:5000
+Then open http://127.0.0.1:5050
 """
 import base64
+import hmac
 import json
 import os
 import re
@@ -27,6 +28,7 @@ from config import (
     BACKUPS_DIR,
     BUILD_CONFIG,
     get_ai_settings_public,
+    get_api_auth_token,
     get_database_path,
     get_openai_api_key,
     get_openai_base_url,
@@ -58,6 +60,7 @@ from project_ops import (
     bom_csv_digikey,
     bom_csv_mouser,
     check_bom_against_inventory,
+    delete_proposal,
     get_controllers_in_inventory,
     list_proposals,
     load_proposal,
@@ -104,6 +107,25 @@ PROJECT_PLANNING_SYSTEM = (
 )
 
 app = Flask(__name__, static_folder="static", template_folder="templates")
+app.config["MAX_CONTENT_LENGTH"] = 64 * 1024 * 1024  # 64 MB max upload size
+
+
+@app.before_request
+def _enforce_optional_api_auth():
+    """When CYBER_LAB_API_TOKEN is configured, require Bearer / X-API-Key on mutating /api/* routes."""
+    token = get_api_auth_token()
+    if not token:
+        return None
+    if request.method in ("POST", "PUT", "DELETE", "PATCH") and request.path.startswith("/api/"):
+        auth_hdr = (request.headers.get("Authorization") or "").strip()
+        supplied = ""
+        if auth_hdr.lower().startswith("bearer "):
+            supplied = auth_hdr[7:].strip()
+        elif request.headers.get("X-API-Key"):
+            supplied = (request.headers.get("X-API-Key") or "").strip()
+        if not supplied or not hmac.compare_digest(supplied, token):
+            return jsonify({"error": "Unauthorized: valid CYBER_LAB_API_TOKEN required"}), 401
+    return None
 
 
 def get_db():
@@ -149,6 +171,14 @@ def api_settings_ai_post():
     api_key = data.get("api_key") if "api_key" in data else None
     model = data.get("model") if "model" in data else None
     base_url = data.get("base_url") if "base_url" in data else None
+    # Prevent API key exfiltration: changing base_url while keeping an existing secret key requires re-supplying api_key
+    if base_url is not None:
+        new_base = (base_url or "").strip()
+        if new_base and not new_base.startswith(("http://", "https://")):
+            return jsonify({"error": "base_url must start with http:// or https://"}), 400
+        old_base = get_openai_base_url()
+        if new_base != old_base and get_openai_api_key() and api_key is None:
+            return jsonify({"error": "api_key must be provided (or cleared) when changing base_url"}), 400
     try:
         save_ai_settings(api_key=api_key, model=model, base_url=base_url)
         return jsonify(get_ai_settings_public())
@@ -252,6 +282,7 @@ WORKSPACE_SUSPICIOUS_CLASSES = frozenset({
 })
 # Vision-as-primary: cache key (cx_quant, cy_quant, area_quant) -> label from vision API
 _workspace_vision_labels: dict = {}
+_workspace_vision_inflight: set = set()
 _workspace_refined_labels: dict = {}
 _workspace_refined_lock = threading.Lock()
 
@@ -291,17 +322,37 @@ def _workspace_load_vision_labels() -> dict:
 
 
 def _workspace_save_vision_label(key: tuple, label: str) -> None:
-    """Persist one vision label so we remember this object across restarts."""
+    """Persist one vision label so we remember this object across restarts (thread-safe snapshot)."""
     try:
         os.makedirs(os.path.dirname(WORKSPACE_VISION_LABELS_PATH), exist_ok=True)
         with _workspace_refined_lock:
             _workspace_vision_labels[key] = label
-        # JSON keys must be strings
-        labels_dict = {json.dumps(k): v for k, v in _workspace_vision_labels.items()}
+            labels_dict = {json.dumps(k): v for k, v in _workspace_vision_labels.items()}
         with open(WORKSPACE_VISION_LABELS_PATH, "w", encoding="utf-8") as f:
             json.dump({"labels": labels_dict}, f, indent=2)
     except Exception:
         pass
+
+
+def _workspace_enqueue_vision_label(key: tuple, frame_bgr, detection: dict) -> None:
+    """Run vision API labeling off the MJPEG stream thread so live video never stalls."""
+    with _workspace_refined_lock:
+        if key in _workspace_vision_labels or key in _workspace_vision_inflight:
+            return
+        _workspace_vision_inflight.add(key)
+    frame_copy = frame_bgr.copy()
+    det_copy = dict(detection)
+
+    def _worker():
+        try:
+            label = _workspace_refine_detection_with_vision(frame_copy, det_copy)
+            if label:
+                _workspace_save_vision_label(key, label)
+        finally:
+            with _workspace_refined_lock:
+                _workspace_vision_inflight.discard(key)
+
+    threading.Thread(target=_worker, daemon=True).start()
 
 
 def _workspace_load_refined_labels() -> dict:
@@ -480,10 +531,7 @@ def _gen_workspace_frames(overlay=False, flip_video=True):
                             to_ask_vision = (key, d)
                 if to_ask_vision is not None:
                     key, d = to_ask_vision
-                    label = _workspace_refine_detection_with_vision(frame, d)
-                    if label:
-                        _workspace_save_vision_label(key, label)
-                        d["class"] = label
+                    _workspace_enqueue_vision_label(key, frame, d)
                 with _workspace_detection_lock:
                     _workspace_latest_detections[:] = detections
             except Exception:
@@ -694,7 +742,10 @@ def api_workspace_calibrate():
 @app.route("/api/workspace/stream")
 def api_workspace_stream():
     """MJPEG stream from server webcam. ?overlay=1 draws detection boxes; ?flip=1 (default) flips video right-side up."""
-    device = int(request.args.get("device", 0))
+    try:
+        device = int(request.args.get("device", 0))
+    except (TypeError, ValueError):
+        return jsonify({"error": "Invalid device index"}), 400
     overlay = request.args.get("overlay", "0") == "1"
     flip_video = request.args.get("flip", "1") == "1"
     try:
@@ -963,7 +1014,7 @@ def _docker_containers():
 
 
 def _docker_container_action(container_id: str, action: str):
-    """Run docker start/stop/restart on container_id. Returns (success, message)."""
+    """Run docker start/stop/restart on an allowed Cyber-Lab container. Returns (success, message)."""
     if action not in ("start", "stop", "restart"):
         return False, "Invalid action"
     if not container_id or not container_id.strip():
@@ -972,9 +1023,17 @@ def _docker_container_action(container_id: str, action: str):
     safe_id = "".join(c for c in container_id.strip() if c.isalnum() or c in "-_")
     if not safe_id:
         return False, "Invalid container ID"
+    # Enforce allowlist: only permit actions on lab-managed containers returned by _docker_containers()
+    allowed = _docker_containers()
+    matched = next(
+        (c for c in allowed if c["id"] == safe_id or c["name"] == safe_id or c["id"].startswith(safe_id)),
+        None,
+    )
+    if not matched:
+        return False, "Refused: container is not a managed Cyber-Lab container"
     try:
         out = subprocess.run(
-            ["docker", action, safe_id],
+            ["docker", action, matched["id"]],
             capture_output=True,
             text=True,
             timeout=30,
@@ -1039,7 +1098,8 @@ def api_docker_container_action(container_id, action):
     success, message = _docker_container_action(container_id, action)
     if success:
         return jsonify({"success": True, "message": message})
-    return jsonify({"success": False, "error": message}), 500
+    status_code = 403 if message and message.startswith("Refused:") else 500
+    return jsonify({"success": False, "error": message}), status_code
 
 
 @app.route("/api/docker/tools")
@@ -1310,7 +1370,10 @@ def api_agent_device_search():
     """Search the web for device content (datasheets, schematics). Query: q=, max_results= (default 10).
     Agent can use this then POST to /api/devices/fetch-doc with the chosen URL."""
     q = (request.args.get("q") or "").strip()
-    max_results = min(int(request.args.get("max_results") or 10), 20)
+    try:
+        max_results = max(1, min(int(request.args.get("max_results") or 10), 20))
+    except (TypeError, ValueError):
+        return jsonify({"error": "Invalid max_results", "results": []}), 400
     if not q:
         return jsonify({"error": "query q required", "results": []}), 400
     results, err = device_search(q, max_results=max_results)
@@ -1594,8 +1657,10 @@ def ai_query_stream():
             updates_info = []
 
     items = keyword_match_query(conn, query, limit=30)
+    conn.close()
 
     def generate():
+        nonlocal items
         if not get_openai_api_key() or not (items or updates_info):
             if updates_info is not None and "update" in query.lower():
                 lines = []
@@ -1609,7 +1674,6 @@ def ai_query_stream():
                 text = "No matching items or updates to summarize."
             yield _sse_event({"delta": text})
             yield _sse_event({"done": True, "items": items})
-            conn.close()
             return
 
         parts = []
@@ -1657,7 +1721,6 @@ def ai_query_stream():
             id_list = re.findall(r'"([^"]+)"', ids_match.group(1))
             id_set = set(id_list)
             items = [it for it in items if it["id"] in id_set] + [it for it in items if it["id"] not in id_set]
-        conn.close()
         yield _sse_event({"done": True, "items": items})
 
     return Response(
@@ -1698,23 +1761,24 @@ def api_setup_chat():
     setup_doc = _load_setup_context()
     system_content = SETUP_HELP_SYSTEM_PREFIX + (setup_doc or "Setup context file (docs/AGENT_SETUP_CONTEXT.md) not found.")
 
-    # Inject device context: connected device logs, historical logs, live status (so AI can suggest fixes)
+    # Inject device context once (without esptool chip probe so running boards are never disrupted)
+    debug_ctx = None
     try:
-        ctx = get_debug_context()
+        debug_ctx = get_debug_context(probe_chip=False)
         debug_block = (
             "\n\n--- Device context (connected device logs, historical logs, live status) ---\n"
-            f"Live status: Serial monitor {'active on ' + (ctx.get('serial_port') or '') if ctx.get('serial_active') else 'inactive'}. "
-            f"Ports: {ctx.get('ports_summary', 'unknown')}. "
-            f"esptool: {'ok' if ctx.get('esptool_ok') else 'missing/failed'} ({ctx.get('esptool_message', '')}). "
+            f"Live status: Serial monitor {'active on ' + (debug_ctx.get('serial_port') or '') if debug_ctx.get('serial_active') else 'inactive'}. "
+            f"Ports: {debug_ctx.get('ports_summary', 'unknown')}. "
+            f"esptool: {'ok' if debug_ctx.get('esptool_ok') else 'missing/failed'} ({debug_ctx.get('esptool_message', '')}). "
         )
-        if ctx.get("serial_tail"):
-            debug_block += f"\nLive device log (last 80 lines):\n{ctx['serial_tail'][-3000:]}\n"
-        if ctx.get("historical_log"):
-            debug_block += f"\nHistorical device log (last 150 lines from persistent log):\n{ctx['historical_log'][-4000:]}\n"
-        if ctx.get("health_problems"):
-            debug_block += f"\nDetected problems: {', '.join(ctx['health_problems'])}. "
-            if ctx.get("health_suggestions"):
-                debug_block += f"Possible fixes: {'; '.join(ctx['health_suggestions'])}. "
+        if debug_ctx.get("serial_tail"):
+            debug_block += f"\nLive device log (last 80 lines):\n{debug_ctx['serial_tail'][-3000:]}\n"
+        if debug_ctx.get("historical_log"):
+            debug_block += f"\nHistorical device log (last 150 lines from persistent log):\n{debug_ctx['historical_log'][-4000:]}\n"
+        if debug_ctx.get("health_problems"):
+            debug_block += f"\nDetected problems: {', '.join(debug_ctx['health_problems'])}. "
+            if debug_ctx.get("health_suggestions"):
+                debug_block += f"Possible fixes: {'; '.join(debug_ctx['health_suggestions'])}. "
             debug_block += "If the user has not asked something specific, briefly suggest what to do about these problems."
         system_content += debug_block
     except Exception:
@@ -1745,15 +1809,11 @@ def api_setup_chat():
     else:
         reply = "Set an API key in AI API settings to use setup help."
 
-    # Return problems/suggestions so frontend can show banner and prompt user
+    # Return problems/suggestions from the already-computed debug_ctx
     payload = {"reply": reply}
-    try:
-        ctx = get_debug_context()
-        if ctx.get("health_problems"):
-            payload["problems"] = ctx["health_problems"]
-            payload["suggestions"] = ctx.get("health_suggestions") or []
-    except Exception:
-        pass
+    if debug_ctx and debug_ctx.get("health_problems"):
+        payload["problems"] = debug_ctx["health_problems"]
+        payload["suggestions"] = debug_ctx.get("health_suggestions") or []
     return jsonify(payload)
 
 
@@ -1790,7 +1850,12 @@ def api_debug_serial_start():
     """Start serial monitor on given port. Body: { port [, baud ] }."""
     data = request.get_json() or request.form or {}
     port = (data.get("port") or "").strip()
-    baud = int(data.get("baud") or 115200)
+    try:
+        baud = int(data.get("baud") or 115200)
+        if baud <= 0:
+            raise ValueError("baud must be positive")
+    except (TypeError, ValueError):
+        return jsonify({"success": False, "error": "Invalid baud rate"}), 400
     ok, msg = serial_start(port, baud)
     if ok:
         return jsonify({"success": True, "message": msg})
@@ -1838,8 +1903,8 @@ def api_flash_ports():
         else:
             ports = list_serial_ports()
         payload = {"ports": ports}
-        # When app runs in Docker, USB/serial is not available (host devices not in container /dev)
-        if REPO_ROOT == "/workspace":
+        # Only report in_container_no_usb when running in Docker AND no serial ports were passed through
+        if REPO_ROOT == "/workspace" and not ports:
             payload["in_container_no_usb"] = True
         return jsonify(payload)
     except Exception as e:
@@ -1848,12 +1913,8 @@ def api_flash_ports():
 
 @app.route("/api/flash/devices")
 def api_flash_devices():
-    """List devices supported for flash/backup (esptool chip, flash_size). Reload config so list is current without restart."""
-    import importlib
-    import config as config_module
-    importlib.reload(config_module)
-    devices = [{"id": did, **dict(d)} for did, d in config_module.FLASH_DEVICES.items()]
-    r = jsonify({"devices": devices})
+    """List devices supported for flash/backup (esptool chip, flash_size)."""
+    r = jsonify({"devices": get_flash_devices()})
     r.headers["Cache-Control"] = "no-store, no-cache"
     return r
 
@@ -2030,6 +2091,21 @@ def api_flash_backup_progress():
     return jsonify(get_backup_progress())
 
 
+def _resolve_safe_flash_bin_path(path_arg: str) -> str | None:
+    """Resolve a user-supplied .bin path safely inside ARTIFACTS_DIR (prevents path traversal)."""
+    rel = (path_arg or "").strip().lstrip("/")
+    if not rel or not rel.lower().endswith(".bin"):
+        return None
+    try:
+        artifacts_real = os.path.realpath(ARTIFACTS_DIR)
+        full = os.path.realpath(os.path.join(REPO_ROOT, rel))
+    except OSError:
+        return None
+    if not full.startswith(artifacts_real + os.sep):
+        return None
+    return full if os.path.isfile(full) else None
+
+
 @app.route("/api/flash/restore", methods=["POST"])
 def api_flash_restore():
     """Restore flash from uploaded .bin file or from path (artifacts/backups)."""
@@ -2042,9 +2118,9 @@ def api_flash_restore():
     bin_path = None
     used_temp = False
     if path_arg:
-        bin_path = os.path.join(REPO_ROOT, path_arg.lstrip("/"))
-        if not os.path.isfile(bin_path):
-            return jsonify({"error": f"File not found: {path_arg}"}), 400
+        bin_path = _resolve_safe_flash_bin_path(path_arg)
+        if not bin_path:
+            return jsonify({"error": f"File not found or not under artifacts: {path_arg}"}), 400
     elif "file" in request.files:
         f = request.files["file"]
         if f.filename and f.filename.endswith(".bin"):
@@ -2106,9 +2182,9 @@ def api_flash_flash():
     bin_path = None
     used_temp = False
     if path_arg:
-        bin_path = os.path.join(REPO_ROOT, path_arg.lstrip("/"))
-        if not os.path.isfile(bin_path):
-            return jsonify({"error": f"File not found: {path_arg}"}), 400
+        bin_path = _resolve_safe_flash_bin_path(path_arg)
+        if not bin_path:
+            return jsonify({"error": f"File not found or not under artifacts: {path_arg}"}), 400
     elif "file" in request.files:
         f = request.files["file"]
         if f.filename and f.filename.endswith(".bin"):
@@ -2141,12 +2217,13 @@ def api_flash_flash():
 
 @app.route("/api/flash/file", methods=["DELETE"])
 def api_flash_delete_file():
-    """Delete a backup or artifact .bin file. Body: JSON with path (relative to repo, e.g. from artifacts list)."""
+    """Delete a backup .bin file (or explicitly confirmed artifact). Body: JSON with path, optional allow_artifact."""
     data = request.get_json() or {}
     path_arg = (data.get("path") or request.args.get("path") or "").strip()
+    allow_artifact = bool(data.get("allow_artifact") or request.args.get("allow_artifact") == "1")
     if not path_arg:
         return jsonify({"error": "path required"}), 400
-    ok, err = delete_artifact_or_backup(path_arg)
+    ok, err = delete_artifact_or_backup(path_arg, allow_artifact=allow_artifact)
     if ok:
         return jsonify({"success": True, "message": "File deleted"})
     return jsonify({"success": False, "error": err or "Delete failed"}), 400
@@ -2162,7 +2239,11 @@ def api_projects_templates():
         out = get_templates(controller or None)
         if not controller:
             conn = get_db()
-            out["inventory_controller_ids"] = get_controllers_in_inventory(conn) if conn else []
+            try:
+                out["inventory_controller_ids"] = get_controllers_in_inventory(conn) if conn else []
+            finally:
+                if conn:
+                    conn.close()
         return jsonify(out)
     except Exception as e:
         return jsonify({"error": str(e), "controllers": [], "templates": [], "inventory_controller_ids": []}), 500
@@ -2218,6 +2299,14 @@ def api_projects_update(proposal_id):
         return jsonify(load_proposal(proposal_id))
     except Exception as e:
         return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/projects/<proposal_id>", methods=["DELETE"])
+def api_projects_delete(proposal_id):
+    """Delete one saved project proposal."""
+    if not delete_proposal(proposal_id):
+        return jsonify({"error": "Not found"}), 404
+    return jsonify({"success": True})
 
 
 def _parse_bom_from_ai_text(text):
@@ -2471,44 +2560,46 @@ def api_projects_ai_stream():
     user_content += f"User: {message}"
 
     def generate():
-        reply_text = ""
-        if not get_openai_api_key():
-            yield _sse_event({"delta": "Set an API key in AI API settings to use project planning with AI."})
-            yield _sse_event({"done": True, "suggested_bom": [], "suggested_design": {"pin_outs": [], "wiring": [], "schematic": "", "enclosure": ""}})
-            return
         try:
-            client = _openai_client()
-            stream = client.chat.completions.create(
-                model=get_openai_model(),
-                messages=[
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": user_content},
-                ],
-                max_tokens=1200,
-                stream=True,
-            )
-            for chunk in stream:
-                if chunk.choices and chunk.choices[0].delta.content:
-                    content = chunk.choices[0].delta.content
-                    reply_text += content
-                    yield _sse_event({"delta": content})
-        except Exception as e:
             reply_text = ""
-            yield _sse_event({"delta": f"(AI error: {e})"})
-
-        suggested_bom = _parse_bom_from_ai_text(reply_text)
-        suggested_design = _parse_design_from_ai_text(reply_text)
-        bom_with_stock = []
-        if suggested_bom and conn:
+            if not get_openai_api_key():
+                yield _sse_event({"delta": "Set an API key in AI API settings to use project planning with AI."})
+                yield _sse_event({"done": True, "suggested_bom": [], "suggested_design": {"pin_outs": [], "wiring": [], "schematic": "", "enclosure": ""}})
+                return
             try:
-                bom_with_stock = check_bom_against_inventory(conn, suggested_bom)
-            except Exception:
+                client = _openai_client()
+                stream = client.chat.completions.create(
+                    model=get_openai_model(),
+                    messages=[
+                        {"role": "system", "content": system},
+                        {"role": "user", "content": user_content},
+                    ],
+                    max_tokens=1200,
+                    stream=True,
+                )
+                for chunk in stream:
+                    if chunk.choices and chunk.choices[0].delta.content:
+                        content = chunk.choices[0].delta.content
+                        reply_text += content
+                        yield _sse_event({"delta": content})
+            except Exception as e:
+                reply_text = ""
+                yield _sse_event({"delta": f"(AI error: {e})"})
+
+            suggested_bom = _parse_bom_from_ai_text(reply_text)
+            suggested_design = _parse_design_from_ai_text(reply_text)
+            bom_with_stock = []
+            if suggested_bom and conn:
+                try:
+                    bom_with_stock = check_bom_against_inventory(conn, suggested_bom)
+                except Exception:
+                    bom_with_stock = [{"name": r.get("name"), "part_number": r.get("part_number"), "quantity": r.get("quantity", 0), "in_stock": None, "qty_on_hand": None, "shortfall": None} for r in suggested_bom]
+            elif suggested_bom:
                 bom_with_stock = [{"name": r.get("name"), "part_number": r.get("part_number"), "quantity": r.get("quantity", 0), "in_stock": None, "qty_on_hand": None, "shortfall": None} for r in suggested_bom]
-        elif suggested_bom:
-            bom_with_stock = [{"name": r.get("name"), "part_number": r.get("part_number"), "quantity": r.get("quantity", 0), "in_stock": None, "qty_on_hand": None, "shortfall": None} for r in suggested_bom]
-        if conn:
-            conn.close()
-        yield _sse_event({"done": True, "suggested_bom": bom_with_stock, "suggested_design": suggested_design})
+            yield _sse_event({"done": True, "suggested_bom": bom_with_stock, "suggested_design": suggested_design})
+        finally:
+            if conn:
+                conn.close()
 
     return Response(
         stream_with_context(generate()),

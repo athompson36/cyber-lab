@@ -2,6 +2,7 @@
 import { Server } from "@modelcontextprotocol/sdk/server";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListResourcesRequestSchema, ListToolsRequestSchema, ReadResourceRequestSchema, } from "@modelcontextprotocol/sdk/types.js";
+import { execSync } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
 const REPO_ROOT = process.env.CYBER_LAB_REPO_ROOT || process.cwd();
@@ -163,6 +164,16 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
                 },
             },
         },
+        {
+            name: "ensure_lab_services",
+            description: "Rebuild local lab Docker images (inventory app, MCP server) and ensure containers are running. For primary production on fs-dev, run ./scripts/deploy-cyber-lab-to-fs-dev.sh instead.",
+            inputSchema: {
+                type: "object",
+                properties: {
+                    rebuild: { type: "boolean", description: "If true (default), rebuild images first. If false, only bring up containers.", default: true },
+                },
+            },
+        },
     ],
 }));
 server.setRequestHandler(CallToolRequestSchema, async (request) => {
@@ -178,9 +189,17 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             return { content: [{ type: "text", text }] };
         }
         case "get_device_context": {
-            const deviceId = arg.device_id;
+            const deviceId = typeof arg.device_id === "string" ? arg.device_id.trim() : "";
             if (!deviceId)
                 return { content: [{ type: "text", text: "Error: device_id required" }], isError: true };
+            if (!/^[a-zA-Z0-9_-]+$/.test(deviceId)) {
+                return { content: [{ type: "text", text: "Error: invalid device_id (alphanumeric, underscore, hyphen only)" }], isError: true };
+            }
+            const devicesRoot = path.resolve(REPO_ROOT, "devices");
+            const resolved = path.resolve(devicesRoot, deviceId);
+            if (resolved !== devicesRoot && !resolved.startsWith(devicesRoot + path.sep)) {
+                return { content: [{ type: "text", text: "Error: invalid device_id path" }], isError: true };
+            }
             const base = path.join("devices", deviceId);
             const ctx = readFileSafe(path.join(base, "DEVICE_CONTEXT.md"));
             const sdk = readFileSafe(path.join(base, "notes", "SDK_AND_TOOLS.md"));
@@ -204,7 +223,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             return { content: [{ type: "text", text: setupContext }] };
         }
         case "get_lab_guidance": {
-            const area = (arg.area || "").toLowerCase();
+            const area = (typeof arg.area === "string" ? arg.area : "").toLowerCase();
             const files = [
                 { area: "database", path: "docs/AGENT_DATABASE_CONTEXT.md" },
                 { area: "backend", path: "docs/AGENT_BACKEND_CONTEXT.md" },
@@ -215,6 +234,39 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
             const parts = selected.map((f) => `# ${f.area}\n\n${readFileSafe(f.path)}`);
             const text = parts.join("\n\n---\n\n");
             return { content: [{ type: "text", text }] };
+        }
+        case "ensure_lab_services": {
+            const rawRebuild = arg.rebuild;
+            const doRebuild = rawRebuild !== false &&
+                rawRebuild !== 0 &&
+                rawRebuild !== "false" &&
+                rawRebuild !== "0";
+            const root = REPO_ROOT;
+            const lines = [];
+            try {
+                if (doRebuild) {
+                    const rebuildScript = path.join(root, "scripts", "rebuild-containers.sh");
+                    if (fs.existsSync(rebuildScript)) {
+                        execSync("bash scripts/rebuild-containers.sh", { cwd: root, encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"] });
+                        lines.push("Rebuilt lab images (inventory app, MCP server).");
+                    }
+                    else {
+                        lines.push("scripts/rebuild-containers.sh not found; skipping rebuild.");
+                    }
+                }
+                execSync("docker compose -f inventory/app/docker-compose.yml up -d", { cwd: root, encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"] });
+                lines.push("Local inventory app: up -d done. (For fs-dev production, run ./scripts/deploy-cyber-lab-to-fs-dev.sh.)");
+                const text = lines.join("\n");
+                return { content: [{ type: "text", text }] };
+            }
+            catch (err) {
+                const msg = err instanceof Error ? err.message : String(err);
+                const hint = "If MCP runs in Docker without the host Docker socket, run on the host: ./scripts/rebuild-containers.sh && docker compose -f inventory/app/docker-compose.yml up -d (or ./scripts/deploy-cyber-lab-to-fs-dev.sh for fs-dev)";
+                return {
+                    content: [{ type: "text", text: `ensure_lab_services failed: ${msg}\n\n${hint}` }],
+                    isError: true,
+                };
+            }
         }
         default:
             return { content: [{ type: "text", text: `Unknown tool: ${name}` }], isError: true };

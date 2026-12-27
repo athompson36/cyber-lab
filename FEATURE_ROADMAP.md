@@ -1,8 +1,8 @@
 # Full Feature Roadmap — ESP32 Lab
 
-**Repository:** `https://github.com/athompson36/esp32`  
-**Context:** Cyber-Lab — unified ESP32 development environment (local-first, containerized, deterministic)  
-**Last updated:** 2026-02-23
+**Repository:** `https://github.com/athompson36/cyber-lab`  
+**Context:** Cyber-Lab — unified embedded development, hardware lifecycle, and AI workspace platform (local-first, containerized, `fs-dev` primary)  
+**Last updated:** 2026-12-27
 
 ---
 
@@ -70,6 +70,12 @@ This roadmap aligns the **embedded firmware lab** (CONTEXT.md) with current **T-
 |----|---------|--------|--------|
 | L15 | Webapp for iOS / iPadOS / Android | 🟢 Done | PWA manifest + service worker + responsive breakpoints; installable on iOS/Android home screen |
 | L16 | **iOS / WatchOS native app** (voice + text AI Agent chat) | 🔴 Future | Native iOS and WatchOS app with voice and text AI Agent chat; same lab context (devices, firmware, config, flash) as web app. **Prerequisite:** Web app fully tested and stable. |
+
+### 2.6 Workspace / Lab assist
+
+| ID | Feature | Status | Notes |
+|----|---------|--------|--------|
+| L17 | **AI Camera / Projector over workspace** | 🟡 MVP Done | 4K USB webcam stream on `fs-dev`, YOLOv8-seg masks/contours, workmat perspective rectification, async Vision-as-primary object labeling, chat + step-by-step procedure overlay shipped. Remaining (Phase 3): multi-client broadcast hub, persisted procedures, voice copilot, desk projection mapping. |
 
 ---
 
@@ -171,7 +177,7 @@ Items from MeshCore README “Road-Map / To-Do” that affect this lab or T-Beam
 
 ---
 
-## 6. Repo Readiness for GitHub (athompson36/esp32)
+## 6. Repo Readiness for GitHub (athompson36/cyber-lab)
 
 ### 6.1 Structure & Hygiene
 
@@ -187,7 +193,7 @@ Items from MeshCore README “Road-Map / To-Do” that affect this lab or T-Beam
 
 - ~~Add root README.md~~ Done.
 - ~~Add .gitignore~~ Done.
-- ~~Canonical repo decided~~ `athompson36/esp32` (updated in all docs).
+- ~~Canonical repo decided~~ `athompson36/cyber-lab` (updated in all docs).
 
 ### 6.2 Device Layout and Docs
 
@@ -226,21 +232,20 @@ Items from MeshCore README “Road-Map / To-Do” that affect this lab or T-Beam
 - ~~M11~~ Done: Hardware runtime test passed (DIO flash fix; Meshtastic boots).
 - ~~L5/L9/L10~~ Done: platformio-lab container, lab-build.sh, artifacts layout.
 
-### P3 — Orchestrator and multi-device — ALL DONE
+### P3 — Orchestrator, CI & Phase 0 Hardening — ALL DONE
 
-- ~~L9~~ Done: scripts/lab-build.sh.
-- ~~L13/L14~~ Done: Scripts and toolchain detection.
-- ~~G6/G9/G10/G11~~ Done: CI for T-Beam 1W (MeshCore + Meshtastic).
+- ~~L9~~ Done: `scripts/lab-build.sh` (with automatic overlay patch application & cleanup).
+- ~~L13/L14~~ Done: Scripts (`flash.sh`, `deploy-cyber-lab-to-fs-dev.sh`) and toolchain detection.
+- ~~G6/G9/G10/G11~~ Done: CI for T-Beam 1W (`submodules: recursive` + BuildKit cache) + fast lint/unit/MCP CI (`ci.yml`).
+- ~~Phase 0 Hardening (2026-12-27)~~ Done: Security hardening (SSRF, path traversal, API key exfil guard, Docker allowlist, optional `CYBER_LAB_API_TOKEN`), `fs-dev` deploy data-loss fix, `datasheet_ops.py` Docker fix, submodule overlay extraction, registry reconciliation, and `tests/` baseline.
 
-### P4 — Future
+### P4 — Comprehensive Multi-Phase Roadmap (Next)
 
-- L6–L8 containers, L11 OTA.
-- ~~L15 PWA~~ Done.
-- L16: iOS / WatchOS native app (prerequisite: web app fully tested).
-- MeshCore roadmap items MC1–MC7 as upstream lands.
-- §16: Cyberdeck Manager — ~~Map manager, Hardware inspector, CLI~~ Done; optional FastAPI web later.
-- §17: PCB & 3D Design Stack — Phases 1–4.
-- Additional devices (e.g. Heltec, T-Deck Plus) per CONTEXT.md.
+- **Phase 1 (Architecture & Quality):** Split `app.py` into Flask Blueprints & `app.js` into ES modules; Gunicorn WSGI server; unify YAML ↔ SQLite persistence; expand `pytest` coverage; consolidate `pyproject*.toml`.
+- **Phase 2 (`fs-dev` Fleet & Multi-Device):** Dynamic USB passthrough on `fs-dev`; PostgreSQL + Redis (`cyberdeck_schema.sql`); unified device/firmware registry; first-class T-Deck Plus / Heltec / Lumari Watch / Flipper workflows; L11 `ota/` staging & MeshCore upstream tracking (MC1–MC7).
+- **Phase 3 (Workspace AI v2 & Voice):** Async `vision-service` multi-client hub; inventory visual matching & persisted procedures; optional custom lab-tool YOLO model; `voice-service` (`"Computer"` wake word → Whisper → Piper); desk projection calibration (L17 Phase 2).
+- **Phase 4 (PCB & 3D Design Stack, §17):** Part dimensions in catalog + `design_context/` AI integration; Three.js 3D preview; OpenSCAD/CadQuery STL/STEP/3MF & KiCad Gerber/netlist exports; maker-site sync.
+- **Phase 5 (EDU Module, Toolchains & Native):** Modular teacher EDU capture/grading/review/gradebook platform (`docs/FS-Tech_Cyber-Lab_Master_Plan.md`); L7 `rust-embedded-lab` & L8 `rf-lab`; L16 native iOS/watchOS companion app.
 
 ---
 
@@ -299,4 +304,4 @@ Phases: (1) Data & AI, (2) 3D preview, (3) Export formats, (4) Maker upload. See
 
 ---
 
-**Repository:** `https://github.com/athompson36/esp32`
+**Repository:** `https://github.com/athompson36/cyber-lab`

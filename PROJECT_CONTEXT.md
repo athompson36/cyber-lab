@@ -6,33 +6,37 @@
 
 ## 1. What This Repo Is
 
-- **Embedded firmware lab** — Multi-device, multi-firmware layout with a strict contract (see [CONTEXT.md](CONTEXT.md)).
-- **Build in container, flash from host** — Deterministic builds; USB/serial on macOS.
-- **Current primary device:** T-Beam 1W (MeshCore ✅; Meshtastic port in progress).
+- **Cyber-Lab** (`https://github.com/athompson36/cyber-lab`) — Unified embedded firmware lab, hardware inventory & lifecycle platform, and Workspace AI bench assistant.
+- **Primary production:** Runs containerized on **`fs-dev` (`192.168.4.100:5050`)** via `./scripts/deploy-cyber-lab-to-fs-dev.sh`. Local macOS execution is supported for development and host USB flashing.
+- **Non-negotiable contract:** Strict per-device layout under `devices/`, containerized firmware builds (`platformio-lab`, `esp-idf-lab`), overlay-only upstream customization, immutable firmware artifacts ([CONTEXT.md](CONTEXT.md)).
 
 ---
 
 ## 2. Current Phase
 
-**Phase:** **2 — Build & test (Meshtastic T-Beam 1W) (P2)** — complete (M11 Done 2026-02-23)
-
-**Goal:** Meshtastic tbeam-1w build, flash, and runtime validated on real T-Beam 1W.
+**Completed:** **Phase 0 — Stabilization, Security & Hygiene** (2026-12-27)  
+**Active / Next:** **Phase 1 — Modular Architecture, Persistence & Testing**
 
 **Next actions (in order):**
 
-1. Pick next roadmap item: future containers (L6–L8), MeshCore upstream tracking (MC1–MC7), or other P4 items. See FEATURE_ROADMAP.md §7–§8.
+1. **Task 1.1:** Decompose `inventory/app/app.py` into Flask Blueprints with an application factory (`create_app()`) and request-scoped DB lifecycle.
+2. **Task 1.2:** Run the Flask app under Gunicorn/WSGI in `inventory/app/Dockerfile` for production stability on `fs-dev`.
+3. **Task 1.3:** Resolve YAML ↔ SQLite split-brain writes via a unified inventory store.
+4. **Tasks 1.4–1.6:** Stream containerized builds via SSE, modularize `app.js`, expand `pytest` coverage, and consolidate `pyproject*.toml`.
 
 ---
 
-## 3. Roadmap Priorities (from FEATURE_ROADMAP)
+## 3. Roadmap Priorities
 
-| Priority | Focus | Status |
-|----------|--------|--------|
-| **P0** | Repo hygiene, README, .gitignore, no secrets | Done (Phase 0) |
-| **P1** | Lab structure, one device (t_beam_1w), shared/, artifacts/ | Done (Phase 1 complete) |
-| **P2** | Meshtastic tbeam-1w build, artifact path, flash script | Done (M11 runtime test passed 2026-02-23) |
-| **P3** | Orchestrator, scripts, toolchain detection | Not started |
-| **P4** | CI, extra containers, OTA, changelog | Future |
+| Phase | Focus | Status |
+|-------|-------|--------|
+| **Foundations (P0–P3)** | Repo hygiene, T-Beam 1W MeshCore + Meshtastic (M11), orchestrator, CI, PWA, Cyberdeck CLI, `fs-dev` stack, Workspace AI MVP | ✅ Done |
+| **Phase 0 (2026-12-27)** | Remote rename (`cyber-lab`), overlay extraction, `node_modules` cleanup, deploy/Docker/build/flash fixes, LAN security hardening, baseline `tests/` | ✅ Done |
+| **Phase 1** | Modular Blueprints/JS, Gunicorn WSGI, YAML ↔ SQLite sync, SSE container builds, expanded test suite | ⬜ Next |
+| **Phase 2** | `fs-dev` dynamic USB, PostgreSQL + Redis (`cyberdeck_schema.sql`), unified registry, multi-device expansion, `ota/` staging | ⬜ Planned |
+| **Phase 3** | Async `vision-service` hub, inventory matching, custom YOLO model, `voice-service`, projection mapping | ⬜ Planned |
+| **Phase 4** | PCB & 3D Design Stack (dimensions, Three.js preview, STL/STEP/Gerber export, maker-site sync) | ⬜ Planned |
+| **Phase 5** | EDU Teacher module, `rust-embedded-lab` / `rf-lab`, native iOS/watchOS companion | ⬜ Planned |
 
 ---
 
@@ -40,39 +44,33 @@
 
 | Doc | Use when |
 |-----|----------|
-| [CONTEXT.md](CONTEXT.md) | Understanding lab rules, device contract, containers. |
-| [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md) | Full backlog and roadmap items (L1–L15, G1–G11, T1–MC7). |
-| [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) | Phased task list; what to do in order. |
-| **PROJECT_CONTEXT.md** (this file) | Current phase, next actions, how to stay on task. |
-| [current_project.md](current_project.md) | Cyber-Lab project ideas (ESP32/SBC) and lab context links. |
-| [docker/TOOLS_AND_SDK.md](docker/TOOLS_AND_SDK.md) | SDKs and tools per device. |
+| [CONTEXT.md](CONTEXT.md) | Lab rules, device contract, containers, overlay policy. |
+| [PROJECT_AUDIT.md](PROJECT_AUDIT.md) | Latest audit report (2026-12-27) & completed Phase 0 items. |
+| [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md) | Full feature backlog and status matrix. |
+| [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) | Ordered phased tasks (Phase 0 through Phase 5). |
+| [PROJECT_STRUCTURE.md](PROJECT_STRUCTURE.md) | Repo layout, conventions, stacks, and dependencies. |
+| [docs/FS-Tech_Cyber-Lab_Master_Plan.md](docs/FS-Tech_Cyber-Lab_Master_Plan.md) | Long-term Vision + Voice + EDU platform architecture. |
+| [AGENTS.md](AGENTS.md) | Dev commands, test commands, and environment gotchas. |
 
 ---
 
 ## 5. How to Stay on Task
 
-1. **Start here:** Read "Current Phase" and "Next actions" above (or ask the MCP server for `get_next_tasks`).
-2. **Pick one task:** Take the next uncompleted item from DEVELOPMENT_PLAN for the current phase.
-3. **Check contract:** If the task touches devices, ensure `firmware/`, `configs/`, `pinmaps/`, `notes/` and context files are respected (CONTEXT.md).
-4. **Build in container:** Use `platformio-lab` for builds; flash from host.
-5. **Update when done:** Mark the task ✅ in DEVELOPMENT_PLAN.md; if the phase is complete, update "Current Phase" and "Next actions" in this file.
+1. **Start here:** Read "Current Phase" and "Next actions" above (or call MCP `get_project_status` / `get_next_tasks`).
+2. **Pick one task:** Take the next uncompleted item from [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md).
+3. **Respect the contract:** Keep upstream firmware submodules clean (use overlays in `overlays/` or `patches/`), preserve `artifacts/`, and build firmware in containers.
+4. **Verify before moving on:** Run unit tests (`tests/`), `cd mcp-server && npx tsc --noEmit`, and `git submodule status`.
+5. **Update when done:** Mark the task ✅ in `DEVELOPMENT_PLAN.md` and refresh this file when the phase advances.
 
 ---
 
 ## 6. MCP Server (Lab Context)
 
-The **lab MCP server** exposes project context, roadmap summary, setup wizards, and tools so assistants can stay aligned.
-
-- **Resources:** `project://context`, `project://roadmap`, `project://development-plan`, `project://setup-context` (wizards and acceptability)
-- **Tools:** `get_project_status`, `get_next_tasks`, `get_device_context`, `list_devices`, `get_setup_help`
-
-Use **get_setup_help** or read **project://setup-context** when the user asks for setup recommendations or chat-style setup. See [docs/AGENT_SETUP_CONTEXT.md](docs/AGENT_SETUP_CONTEXT.md).
-
-See [mcp-server/README.md](mcp-server/README.md) for setup and Cursor configuration.
+- **Resources:** `project://context`, `project://roadmap`, `project://development-plan`, `project://lab-context`, `project://setup-context`, `project://database-context`, `project://backend-context`, `project://docker-context`, `project://frontend-context`
+- **Tools:** `get_project_status`, `get_next_tasks`, `get_device_context`, `list_devices`, `get_inventory_summary`, `get_setup_help`, `get_lab_guidance`, `ensure_lab_services`
 
 ---
 
 ## 7. Last Updated
 
-- **Phase / next actions:** Phase 2 complete. M11 Done 2026-02-23 (Meshtastic boots; DIO flash fix in scripts/flash.sh).
-- **Review:** Update "Current Phase" and "Next actions" when a phase completes or focus shifts.
+- **2026-12-27:** Phase 0 Stabilization, Security & Hygiene complete; repo aligned to `athompson36/cyber-lab`; advancing to Phase 1.

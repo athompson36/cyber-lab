@@ -22,6 +22,7 @@ _serial_reader = None
 
 # Persistent device logs (historical) for AI and troubleshooting
 _historical_log_max_lines = 500
+_SERIAL_LOG_MAX_BYTES = 5 * 1024 * 1024  # Rotate serial.log at 5 MB
 _log_file_lock = threading.Lock()
 
 
@@ -36,13 +37,19 @@ def _device_logs_path():
 
 
 def _append_to_persistent_log(port: str, line: str) -> None:
-    """Append a single line with timestamp to persistent device log (thread-safe)."""
+    """Append a single line with timestamp to persistent device log (thread-safe, size-rotated)."""
     path = _device_logs_path()
     if not path or not line or not line.strip():
         return
     ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     with _log_file_lock:
         try:
+            if os.path.isfile(path) and os.path.getsize(path) >= _SERIAL_LOG_MAX_BYTES:
+                backup = path + ".1"
+                try:
+                    os.replace(path, backup)
+                except OSError:
+                    pass
             with open(path, "a", encoding="utf-8", errors="replace") as f:
                 f.write(f"{ts} [{port}] {line}\n")
         except OSError:
@@ -185,8 +192,10 @@ def run_esptool_version() -> tuple[bool, str]:
     return False, "esptool not found (pip install esptool)"
 
 
-def run_health_checks() -> dict:
-    """Run maintenance checks. Returns { checks: [], problems: [], suggestions: [] }."""
+def run_health_checks(probe_chip: bool = True) -> dict:
+    """Run maintenance checks. Returns { checks: [], problems: [], suggestions: [] }.
+    Skips esptool chip probing when probe_chip=False or while the serial monitor is active
+    so running boards are never disrupted or reset into bootloader mode."""
     checks = []
     problems = []
     suggestions = []
@@ -199,6 +208,7 @@ def run_health_checks() -> dict:
         suggestions.append("Install esptool: pip install esptool")
 
     # Ports
+    ports = []
     try:
         ports = list_serial_ports()
         count = len(ports)
@@ -211,10 +221,9 @@ def run_health_checks() -> dict:
         problems.append("Failed to list serial ports")
         suggestions.append("Install pyserial: pip install pyserial")
 
-    # Chip detection on first port (optional; only report as problem if esptool is available)
-    try:
-        ports = list_serial_ports()
-        if ports:
+    # Chip detection on first port (only when requested and serial monitor is idle)
+    if probe_chip and ports and not serial_is_active():
+        try:
             port = (ports[0].get("port") or ports[0].get("description") or "").strip()
             if port:
                 chip, err = detect_chip_on_port(port, timeout=3)
@@ -225,8 +234,10 @@ def run_health_checks() -> dict:
                     if ok_esptool and err and "not found" not in err.lower():
                         problems.append(f"Chip detection failed on {port}: {err}")
                         suggestions.append("Connect an ESP32 in bootloader mode (hold BOOT, press RESET) or try another USB port/cable")
-    except Exception as e:
-        checks.append({"name": "chip_detect", "ok": False, "message": str(e)[:200]})
+        except Exception as e:
+            checks.append({"name": "chip_detect", "ok": False, "message": str(e)[:200]})
+    elif serial_is_active():
+        checks.append({"name": "chip_detect", "ok": True, "message": f"Skipped (serial monitor active on {_serial_port})"})
 
     # Database
     try:
@@ -243,13 +254,16 @@ def run_health_checks() -> dict:
     return {"checks": checks, "problems": problems, "suggestions": suggestions}
 
 
-def get_debug_context() -> dict:
-    """Build context for AI: live serial tail, historical logs, ports, esptool, health (live status)."""
+def get_debug_context(probe_chip: bool = False) -> dict:
+    """Build context for AI: live serial tail, historical logs, ports, esptool, health (live status).
+    Defaults to probe_chip=False so AI queries never stall or reset connected ESP32 boards."""
     lines, active_port = serial_get_buffer()
     serial_tail = "\n".join(lines[-80:]) if lines else ""
     historical_log = get_historical_log(max_lines=150)
-    ok_esptool, msg_esptool = run_esptool_version()
-    health = run_health_checks()
+    health = run_health_checks(probe_chip=probe_chip)
+    esptool_check = next((c for c in health["checks"] if c.get("name") == "esptool"), None)
+    ok_esptool = bool(esptool_check and esptool_check.get("ok"))
+    msg_esptool = (esptool_check.get("message") if esptool_check else "") or ""
     try:
         ports = list_serial_ports()
         port_names = [p.get("port") or p.get("description") or "?" for p in ports[:5]]
@@ -261,7 +275,7 @@ def get_debug_context() -> dict:
         "serial_port": active_port,
         "ports_summary": ports_summary,
         "esptool_ok": ok_esptool,
-        "esptool_message": (msg_esptool or "")[:150],
+        "esptool_message": msg_esptool[:150],
         "health_problems": health["problems"],
         "health_suggestions": health["suggestions"],
     }

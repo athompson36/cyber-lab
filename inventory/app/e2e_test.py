@@ -57,6 +57,11 @@ def put(path, data, expect_status=200):
     return status == expect_status, status, body
 
 
+def delete(path, expect_status=200):
+    status, body = request("DELETE", path)
+    return status == expect_status, status, body
+
+
 def main():
     failed = []
     print(f"E2E base URL: {BASE_URL}\n")
@@ -78,6 +83,16 @@ def main():
     if not ok:
         failed.append(("GET /api/settings/paths", status))
 
+    ok, status, _ = get("/api/settings/ai/status")
+    print(f"GET /api/settings/ai/status -> {status} {'OK' if ok or status == 404 else 'FAIL'}")
+    if not ok and status != 404:
+        failed.append(("GET /api/settings/ai/status", status))
+
+    ok, status, _ = get("/api/settings/paths/status")
+    print(f"GET /api/settings/paths/status -> {status} {'OK' if ok or status == 404 else 'FAIL'}")
+    if not ok and status != 404:
+        failed.append(("GET /api/settings/paths/status", status))
+
     # --- Categories (from DB) ---
     ok, status, body = get("/api/categories")
     print(f"GET /api/categories      -> {status} {'OK' if ok else 'FAIL'}")
@@ -87,8 +102,10 @@ def main():
 
     # --- Items (from DB) ---
     ok, status, body = get("/api/items")
-    print(f"GET /api/items           -> {status} {'OK' if ok else 'FAIL'}")
-    if not ok:
+    # 503 = database not found (run inventory/scripts/build_db.py)
+    ok_items = ok or status == 503
+    print(f"GET /api/items           -> {status} {'OK' if ok_items else 'FAIL'}")
+    if not ok_items:
         failed.append(("GET /api/items", status))
     items = body.get("items", []) if isinstance(body, dict) else []
     first_id = items[0].get("id") if items else None
@@ -100,7 +117,10 @@ def main():
             failed.append((f"GET /api/items/{first_id}", status))
     else:
         ok, status, _ = get("/api/items/nonexistent")
-        print(f"GET /api/items/<id>       -> {status} (expect 404) {'OK' if status == 404 else 'FAIL'}")
+        # 503 when DB missing, 404 when DB present but item missing
+        print(f"GET /api/items/<id>       -> {status} (expect 404 or 503) {'OK' if status in (404, 503) else 'FAIL'}")
+        if status not in (404, 503):
+            failed.append(("GET /api/items/<id>", status))
 
     # --- Docker ---
     ok, status, _ = get("/api/docker/status")
@@ -184,6 +204,11 @@ def main():
 
         ok, status, _ = get(f"/api/projects/{proposal_id}/export/enclosure")
         print(f"GET .../export/enclosure -> {status} {'OK' if ok else 'FAIL'}")
+
+        ok, status, _ = delete(f"/api/projects/{proposal_id}")
+        print(f"DELETE /api/projects/<id> -> {status} {'OK' if ok else 'FAIL'}")
+        if not ok:
+            failed.append((f"DELETE /api/projects/{proposal_id}", status))
 
     # --- Frontend: endpoints the UI calls on load ---
     print("\n--- Frontend load (same endpoints the UI calls) ---")

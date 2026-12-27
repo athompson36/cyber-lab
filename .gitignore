@@ -1,4 +1,4 @@
-# === Lab (athompson36/esp32): build outputs and toolchain caches (do not commit) ===
+# === Lab (athompson36/cyber-lab): build outputs and toolchain caches (do not commit) ===
 .pio/
 .pioenvs/
 .piolibdeps/
@@ -13,9 +13,13 @@ compile_commands.json
 cmake-build-*/
 out/
 
+# === Node / MCP ===
+node_modules/
+
 # === Python ===
 __pycache__/
 *.py[cod]
+*.egg-info/
 .venv/
 .venv-inventory/
 venv/

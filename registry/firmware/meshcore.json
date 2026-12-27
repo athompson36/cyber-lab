@@ -3,7 +3,7 @@
   "name": "MeshCore",
   "description": "Off-grid mesh networking firmware with BLE companion, room server, and repeater modes",
   "upstream": {
-    "repo": "https://github.com/ripplebiz/MeshCore",
+    "repo": "https://github.com/meshcore-dev/MeshCore",
     "branch": "main",
     "license": "MIT"
   },
@@ -31,5 +31,5 @@
     "SX126X_MAX_POWER": 22,
     "SX126X_PA_RAMP_TIME": "0x05"
   },
-  "artifact_pattern": "artifacts/t_beam_1w/meshcore/{date}/firmware.bin"
+  "artifact_pattern": "artifacts/t_beam_1w/meshcore/{date}/firmware.factory.bin"
 }

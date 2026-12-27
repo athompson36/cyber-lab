@@ -19,6 +19,8 @@ services:
       - CYBER_LAB_HOST=fs-dev
       - PORT=5050
       - FLASK_DEBUG=0
+      # Optional LAN auth: set CYBER_LAB_API_TOKEN to require Bearer / X-API-Key on mutating /api/* routes
+      - CYBER_LAB_API_TOKEN=${CYBER_LAB_API_TOKEN:-}
     volumes:
       - ..:/workspace
       - /var/run/docker.sock:/var/run/docker.sock

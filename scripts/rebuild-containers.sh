@@ -4,10 +4,10 @@ set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-echo "Rebuilding inventory app..."
+echo "Rebuilding cyber-lab-web (inventory app)..."
 docker compose -f inventory/app/docker-compose.yml build
 
-echo "Rebuilding MCP server..."
+echo "Rebuilding cyber-lab-mcp (MCP server)..."
 docker compose -f mcp-server/docker-compose.yml build
 
-echo "Done. Start with: docker compose -f inventory/app/docker-compose.yml up"
+echo "Done. Start with: docker compose -f inventory/app/docker-compose.yml up -d"

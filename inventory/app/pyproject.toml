@@ -1,0 +1,17 @@
+# Optional: for Playwright e2e via pipx. Main app runs as Flask (python app.py).
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "inventory-app"
+version = "0.1.0"
+description = "Inventory web app and Playwright e2e"
+[project.optional-dependencies]
+e2e = ["playwright>=1.40"]
+
+[project.scripts]
+inventory-e2e = "e2e_playwright:main"
+
+[tool.setuptools]
+py-modules = ["e2e_playwright"]

@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Minimal orchestrator: build device firmware in container (platformio-lab or esp-idf-lab), write to artifacts/.
-# Usage: lab-build.sh [device_id] [firmware_id] [env_name]
+# Applies tracked lab overlay patches automatically and restores clean submodule state afterward.
+# Usage: lab-build.sh [device_id] [firmware_id] [env_name] [version]
 # Example: ./scripts/lab-build.sh t_beam_1w meshcore T_Beam_1W_SX1262_repeater
 # Example: ./scripts/lab-build.sh lumari_watch lumari_watch
-# Build in container, flash from host. See CONTEXT.md and docker/README.md.
-set -e
+# Build in container, flash from host (or fs-dev). See CONTEXT.md and docker/README.md.
+set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
@@ -13,7 +14,8 @@ FIRMWARE_ID="${2:-meshcore}"
 ENV_NAME="${3:-}"
 
 # Resolve work dir: devices/<device>/firmware/<firmware>/repo or repo/firmware (Meshtastic)
-WORK_DIR="$ROOT/devices/$DEVICE_ID/firmware/$FIRMWARE_ID"
+FW_BASE="$ROOT/devices/$DEVICE_ID/firmware/$FIRMWARE_ID"
+WORK_DIR="$FW_BASE"
 [ -d "$WORK_DIR/repo" ] && WORK_DIR="$WORK_DIR/repo"
 if [ ! -f "$WORK_DIR/platformio.ini" ] && [ -f "$WORK_DIR/firmware/platformio.ini" ]; then
   WORK_DIR="$WORK_DIR/firmware"
@@ -32,7 +34,33 @@ else
 fi
 WORK_REL="${WORK_DIR#$ROOT/}"
 
-# Version dir: date or env slug
+# Apply tracked overlay patches automatically if an apply_lab_patches.sh exists.
+# If the submodule started clean, restore it on exit so upstream repos stay clean (CONTEXT.md Rule #2).
+RESTORE_SUBMODULE=""
+cleanup_overlays() {
+  if [ -n "$RESTORE_SUBMODULE" ] && [ -e "$RESTORE_SUBMODULE/.git" ]; then
+    echo "Restoring clean upstream submodule at $RESTORE_SUBMODULE..."
+    git -C "$RESTORE_SUBMODULE" checkout -- . 2>/dev/null || true
+  fi
+}
+trap cleanup_overlays EXIT
+
+APPLY_SCRIPT=""
+if [ -x "$FW_BASE/overlays/apply_lab_patches.sh" ]; then
+  APPLY_SCRIPT="$FW_BASE/overlays/apply_lab_patches.sh"
+elif [ -x "$FW_BASE/repo/scripts/apply_lab_patches.sh" ]; then
+  APPLY_SCRIPT="$FW_BASE/repo/scripts/apply_lab_patches.sh"
+fi
+
+if [ -n "$APPLY_SCRIPT" ] && [ -e "$WORK_DIR/.git" ]; then
+  if [ -z "$(git -C "$WORK_DIR" status --porcelain 2>/dev/null)" ]; then
+    RESTORE_SUBMODULE="$WORK_DIR"
+  fi
+  echo "Applying lab overlays via ${APPLY_SCRIPT#$ROOT/}..."
+  "$APPLY_SCRIPT"
+fi
+
+# Version dir: date or explicit tag (e.g. ci)
 VERSION="${4:-$(date +%Y-%m-%d)}"
 ARTIFACT_DIR="$ROOT/artifacts/$DEVICE_ID/$FIRMWARE_ID/$VERSION"
 mkdir -p "$ARTIFACT_DIR"
@@ -94,15 +122,31 @@ fi
 echo "lab-build: device=$DEVICE_ID firmware=$FIRMWARE_ID env=$ENV_NAME -> $ARTIFACT_DIR"
 echo "Running in container (platformio-lab)..."
 if [ "$FIRMWARE_ID" = "meshcore" ]; then
-  # Build then explicit merge in same container (framework packages needed for boot_app0).
-  # Merge can fail if esptool not on PATH; copy boot_app0 out so host can merge.
+  # Build first (must succeed: &&), then run tracked explicit merge helper from overlays/
+  # and export boot_app0.bin as fallback for host merge.
   ARTIFACT_REL="artifacts/$DEVICE_ID/$FIRMWARE_ID/$VERSION"
+  MERGE_REL="devices/$DEVICE_ID/firmware/$FIRMWARE_ID/overlays/merge_tbeam1w_explicit.sh"
   docker run --rm \
     -v "$ROOT:/workspace" \
     -w "/workspace/$WORK_REL" \
     -e "ARTIFACT_REL=$ARTIFACT_REL" \
+    -e "MERGE_REL=$MERGE_REL" \
+    -e "ENV_NAME=$ENV_NAME" \
     platformio-lab \
-    bash -c "pio run -e '$ENV_NAME'; ( chmod +x merge_tbeam1w_explicit.sh 2>/dev/null; ./merge_tbeam1w_explicit.sh '$ENV_NAME' ) || true; mkdir -p \"/workspace/\$ARTIFACT_REL\" && for b in /root/.platformio/packages/framework-arduinoespressif32 \$HOME/.platformio/packages/framework-arduinoespressif32; do [ -f \"\$b/tools/partitions/boot_app0.bin\" ] && cp \"\$b/tools/partitions/boot_app0.bin\" \"/workspace/\$ARTIFACT_REL/boot_app0.bin\" && echo 'Copied boot_app0 to artifact dir' && break; done"
+    bash -euo pipefail -c '
+      pio run -e "$ENV_NAME"
+      if [ -f "/workspace/$MERGE_REL" ]; then
+        bash "/workspace/$MERGE_REL" "$ENV_NAME" || true
+      fi
+      mkdir -p "/workspace/$ARTIFACT_REL"
+      for b in /root/.platformio/packages/framework-arduinoespressif32 "$HOME/.platformio/packages/framework-arduinoespressif32"; do
+        if [ -f "$b/tools/partitions/boot_app0.bin" ]; then
+          cp "$b/tools/partitions/boot_app0.bin" "/workspace/$ARTIFACT_REL/boot_app0.bin"
+          echo "Copied boot_app0 to artifact dir"
+          break
+        fi
+      done
+    '
 else
   docker run --rm \
     -v "$ROOT:/workspace" \
@@ -111,13 +155,13 @@ else
     pio run -e "$ENV_NAME"
 fi
 
-# Copy build output (MeshCore: firmware.bin + firmware-merged.bin; Meshtastic: firmware*.bin and .factory.bin)
+# Copy build output (MeshCore: firmware.bin + firmware.factory.bin; Meshtastic: firmware*.bin and .factory.bin)
 BUILD_OUT="$WORK_DIR/.pio/build/$ENV_NAME"
 FIRM_BIN=""
 if [ -f "$BUILD_OUT/firmware.bin" ]; then
   FIRM_BIN="$BUILD_OUT/firmware.bin"
 elif [ -d "$BUILD_OUT" ]; then
-  FIRM_BIN=$(find "$BUILD_OUT" -maxdepth 1 -name "firmware*.bin" ! -name "*.factory.bin" ! -name "*-merged.bin" -type f | head -1)
+  FIRM_BIN=$(find "$BUILD_OUT" -maxdepth 1 -name "firmware*.bin" ! -name "*.factory.bin" ! -name "*-merged.bin" -type f | head -1 || true)
 fi
 if [ -n "$FIRM_BIN" ] && [ -f "$FIRM_BIN" ]; then
   cp "$FIRM_BIN" "$ARTIFACT_DIR/firmware.bin"
@@ -132,7 +176,7 @@ if [ -n "$FIRM_BIN" ] && [ -f "$FIRM_BIN" ]; then
     cp "$BUILD_OUT/firmware-merged.bin" "$ARTIFACT_DIR/firmware.factory.bin"
     echo "  + firmware.factory.bin (merged: flash at 0x0)"
   else
-    FACTORY=$(find "$BUILD_OUT" -maxdepth 1 -name "*.factory.bin" -type f | head -1)
+    FACTORY=$(find "$BUILD_OUT" -maxdepth 1 -name "*.factory.bin" -type f | head -1 || true)
     [ -n "$FACTORY" ] && cp "$FACTORY" "$ARTIFACT_DIR/firmware.factory.bin" && echo "  + firmware.factory.bin (flash at 0x0)"
   fi
   # MeshCore: if factory image still missing, merge on host (container merge may have failed)

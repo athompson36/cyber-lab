@@ -5,7 +5,7 @@ Loads registry devices, RF presets, and manages config presets under devices/<id
 import json
 import os
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 
 from config import REPO_ROOT
 from flash_ops import get_flash_devices
@@ -113,10 +113,14 @@ def _safe_preset_name(name):
 
 
 def get_config_presets_dir(device_id: str, firmware: str):
-    """Return path to devices/<device_id>/configs/<firmware>/; None if device dir missing."""
+    """Return path to devices/<device_id>/configs/<firmware>/; None if device dir missing or invalid."""
+    clean_id = (device_id or "").strip()
+    if not clean_id or not re.match(r"^[a-zA-Z0-9_\-]+$", clean_id):
+        return None
     root = _repo_root()
-    dev_dir = os.path.join(root, "devices", device_id.strip())
-    if not os.path.isdir(dev_dir):
+    devices_root = os.path.realpath(os.path.join(root, "devices"))
+    dev_dir = os.path.realpath(os.path.join(devices_root, clean_id))
+    if not dev_dir.startswith(devices_root + os.sep) or not os.path.isdir(dev_dir):
         return None
     fw = (firmware or "").strip().lower()
     allowed = ("meshtastic", "meshcore", "launcher", "bruce", "ghost", "marauder", "flipper_firmware", "unleashed", "roguemaster")
@@ -174,7 +178,7 @@ def save_config_preset(device_id: str, firmware: str, preset_name: str, options:
         "firmware": (firmware or "").strip().lower() or "meshtastic",
         "name": (preset_name or "preset").strip() or "preset",
         "options": options or {},
-        "updated_at": datetime.utcnow().isoformat() + "Z",
+        "updated_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
     }
     try:
         with open(path, "w", encoding="utf-8") as f:

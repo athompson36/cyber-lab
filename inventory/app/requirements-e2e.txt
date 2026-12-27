@@ -1,0 +1,4 @@
+# E2E tests: API (e2e_test.py) uses stdlib only.
+# Playwright (e2e_playwright.py): install with:
+#   pip install playwright
+#   playwright install chromium

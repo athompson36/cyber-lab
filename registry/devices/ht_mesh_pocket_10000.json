@@ -1,0 +1,20 @@
+{
+  "id": "ht_mesh_pocket_10000",
+  "name": "Heltec Mesh Pocket 10000mAh",
+  "mcu": "nRF52840",
+  "radios": ["SX1262 LoRa 868/915 MHz", "BLE 5.0"],
+  "display": "2.13\" e-ink (GxEPD2_213_B74, 250x122)",
+  "battery": "10000mAh internal LiPo, Qi2 wireless + USB-C PD (power only)",
+  "storage": "Internal flash (nRF52840)",
+  "flash_methods": ["uf2_magnetic_pogo"],
+  "compatible_firmware": ["meshtastic"],
+  "capability": {
+    "chip": "nrf52840",
+    "flash_method": "uf2",
+    "rf_bands": ["868", "915"],
+    "can_support": false,
+    "sd_support": false,
+    "launcher_compatible": false,
+    "secure_element": false
+  }
+}

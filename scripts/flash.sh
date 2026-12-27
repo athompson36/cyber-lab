@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Flash from host (esptool). Use artifact from lab-build or a path to .bin.
+# Flash from host or fs-dev (esptool). Use artifact from lab-build or a path to .bin.
 # Usage:
-#   ./scripts/flash.sh [PORT]                    # flash latest t_beam_1w meshtastic factory
+#   ./scripts/flash.sh [PORT]                    # flash latest t_beam_1w meshtastic
 #   ./scripts/flash.sh [PORT] t_beam_1w meshtastic [latest|YYYY-MM-DD]
 #   ./scripts/flash.sh [PORT] t_beam_1w meshcore [latest|YYYY-MM-DD]
 #   ./scripts/flash.sh [PORT] /path/to/firmware.bin
-# PORT defaults to first /dev/cu.usbmodem* on macOS if unset.
-set -e
+# PORT defaults to first USB serial port (/dev/cu.usb* on macOS or /dev/ttyUSB*/ttyACM* on Linux).
+# CHIP can be overridden with CHIP=esp32s3; otherwise looked up from registry/devices/<device>.json.
+set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
@@ -24,9 +25,9 @@ else
     PORT=""
   fi
 fi
-# Auto-detect first USB serial on macOS if PORT not set
+# Auto-detect first USB serial on macOS or Linux if PORT not set
 if [[ -z "$PORT" ]]; then
-  for p in /dev/cu.usbmodem* /dev/cu.usbserial*; do
+  for p in /dev/cu.usbmodem* /dev/cu.usbserial* /dev/ttyUSB* /dev/ttyACM*; do
     [[ -e "$p" ]] && PORT="$p" && break
   done 2>/dev/null
 fi
@@ -34,8 +35,9 @@ if [[ -z "$PORT" || ! -e "$PORT" ]]; then
   echo "Usage: $0 [PORT] [device_id firmware_id version]" >&2
   echo "       $0 [PORT] /path/to/firmware.bin" >&2
   echo "  Example: $0 /dev/cu.usbmodem101 t_beam_1w meshtastic latest" >&2
+  echo "  Example: $0 /dev/ttyUSB0 t_beam_1w meshcore latest" >&2
   echo "  Example: $0 /path/to/firmware.factory.bin" >&2
-  echo "PORT required if no /dev/cu.usbmodem* found." >&2
+  echo "PORT required if no USB serial port (/dev/cu.usb*, /dev/ttyUSB*, /dev/ttyACM*) is found." >&2
   exit 1
 fi
 
@@ -52,13 +54,34 @@ if [[ -z "$ESPTOOL" ]]; then
   exit 1
 fi
 
-# If user passed a path to .bin, use it (flash at 0x0). T-Beam 1W factory images need qio/16MB.
+# Resolve chip from registry/devices/<device_id>.json unless CHIP env is set
+resolve_chip() {
+  local dev_id="$1"
+  if [[ -n "${CHIP:-}" ]]; then
+    echo "$CHIP"
+    return
+  fi
+  local reg="$ROOT/registry/devices/${dev_id}.json"
+  if [[ -f "$reg" ]] && command -v python3 &>/dev/null; then
+    local parsed
+    parsed="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print((d.get("capability") or {}).get("chip") or "")' "$reg" 2>/dev/null || true)"
+    if [[ -n "$parsed" ]]; then
+      echo "$parsed"
+      return
+    fi
+  fi
+  echo "esp32s3"
+}
+
+# If user passed a direct path to .bin, flash at 0x0 (override CHIP / FLASH_MODE / FLASH_SIZE if needed)
 if [[ -n "$BIN_PATH_ARG" ]]; then
   BIN_PATH="$BIN_PATH_ARG"
-  ADDR="0x0"
-  echo "Flashing $BIN_PATH to $PORT at $ADDR..."
-  # Use qio 16MB for full-dump/factory images (e.g. MeshCore merged); safe for other images
-  "$ESPTOOL" --chip esp32s3 --port "$PORT" write-flash --flash_mode qio --flash_size 16MB "$ADDR" "$BIN_PATH"
+  ADDR="${FLASH_ADDR:-0x0}"
+  TARGET_CHIP="${CHIP:-esp32s3}"
+  F_MODE="${FLASH_MODE:-qio}"
+  F_SIZE="${FLASH_SIZE:-16MB}"
+  echo "Flashing $BIN_PATH to $PORT (chip=$TARGET_CHIP, mode=$F_MODE, size=$F_SIZE) at $ADDR..."
+  "$ESPTOOL" --chip "$TARGET_CHIP" --port "$PORT" write-flash --flash-mode "$F_MODE" --flash-size "$F_SIZE" "$ADDR" "$BIN_PATH"
   echo "Done. Power-cycle the device if needed."
   exit 0
 fi
@@ -67,10 +90,11 @@ fi
 DEVICE_ID="${1:-t_beam_1w}"
 FIRMWARE_ID="${2:-meshtastic}"
 VERSION="${3:-latest}"
+TARGET_CHIP="$(resolve_chip "$DEVICE_ID")"
 ARTIFACT_BASE="$ROOT/artifacts/$DEVICE_ID/$FIRMWARE_ID"
 if [[ "$VERSION" == latest ]]; then
-  # Most recent date dir (e.g. 2025-02-17)
-  LATEST=$(find "$ARTIFACT_BASE" -maxdepth 1 -type d -name "20*" 2>/dev/null | sort -r | head -1)
+  # Most recent date dir (e.g. 2026-02-23)
+  LATEST=$(find "$ARTIFACT_BASE" -maxdepth 1 -type d -name "20*" 2>/dev/null | sort -r | head -1 || true)
   if [[ -z "$LATEST" || ! -d "$LATEST" ]]; then
     echo "No build found under $ARTIFACT_BASE (no 20XX-XX-XX version dir)." >&2
     echo "Run: ./scripts/lab-build.sh $DEVICE_ID $FIRMWARE_ID" >&2
@@ -88,21 +112,41 @@ fi
 
 # Optional: erase flash first (fixes many no-boot cases). Use ERASE=1 ./scripts/flash.sh ...
 if [[ -n "${ERASE:-}" ]]; then
-  echo "Erasing flash..."
-  "$ESPTOOL" --chip esp32s3 --port "$PORT" erase-flash
+  echo "Erasing flash (chip=$TARGET_CHIP)..."
+  "$ESPTOOL" --chip "$TARGET_CHIP" --port "$PORT" erase-flash
   echo "Erase done. Flashing..."
 fi
 
-# ESP32/S3: prefer three-part flash (bootloader + partitions + app) when all three exist — most reliable boot
-# Use DIO to match Meshtastic build (bootloader/firmware image headers say DIO); QIO can cause ets_loader.c 78
-if [[ "$DEVICE_ID" == "t_beam_1w" && -f "$ARTIFACT_DIR/bootloader.bin" && -f "$ARTIFACT_DIR/partitions.bin" && -f "$ARTIFACT_DIR/firmware.bin" ]]; then
-  echo "Flashing three parts to $PORT (bootloader @ 0x0, partitions @ 0x8000, firmware @ 0x10000) with DIO, 16MB..."
-  "$ESPTOOL" --chip esp32s3 --port "$PORT" write-flash --flash-mode dio --flash-size 16MB \
+# Meshtastic on T-Beam 1W: prefer three-part DIO flash (matches Meshtastic bootloader/image headers; QIO can cause ets_loader.c 78)
+if [[ "$DEVICE_ID" == "t_beam_1w" && "$FIRMWARE_ID" == "meshtastic" && -f "$ARTIFACT_DIR/bootloader.bin" && -f "$ARTIFACT_DIR/partitions.bin" && -f "$ARTIFACT_DIR/firmware.bin" ]]; then
+  echo "Flashing Meshtastic three parts to $PORT (bootloader @ 0x0, partitions @ 0x8000, firmware @ 0x10000) with DIO, 16MB..."
+  "$ESPTOOL" --chip "$TARGET_CHIP" --port "$PORT" write-flash --flash-mode dio --flash-size 16MB \
     0x0 "$ARTIFACT_DIR/bootloader.bin" \
     0x8000 "$ARTIFACT_DIR/partitions.bin" \
     0x10000 "$ARTIFACT_DIR/firmware.bin"
   echo "Done. Power-cycle the device if needed."
   exit 0
+fi
+
+# MeshCore on T-Beam 1W: prefer merged firmware.factory.bin (includes boot_app0 @ 0xe000) with QIO, 16MB;
+# or explicit four-part flash if boot_app0.bin is present alongside components.
+if [[ "$DEVICE_ID" == "t_beam_1w" && "$FIRMWARE_ID" == "meshcore" ]]; then
+  if [[ -f "$ARTIFACT_DIR/firmware.factory.bin" ]]; then
+    echo "Flashing MeshCore factory image to $PORT at 0x0 with QIO, 16MB..."
+    "$ESPTOOL" --chip "$TARGET_CHIP" --port "$PORT" write-flash --flash-mode qio --flash-size 16MB \
+      0x0 "$ARTIFACT_DIR/firmware.factory.bin"
+    echo "Done. Power-cycle the device if needed."
+    exit 0
+  elif [[ -f "$ARTIFACT_DIR/bootloader.bin" && -f "$ARTIFACT_DIR/partitions.bin" && -f "$ARTIFACT_DIR/boot_app0.bin" && -f "$ARTIFACT_DIR/firmware.bin" ]]; then
+    echo "Flashing MeshCore four parts to $PORT (0x0, 0x8000, 0xe000 boot_app0, 0x10000) with QIO, 16MB..."
+    "$ESPTOOL" --chip "$TARGET_CHIP" --port "$PORT" write-flash --flash-mode qio --flash-size 16MB \
+      0x0 "$ARTIFACT_DIR/bootloader.bin" \
+      0x8000 "$ARTIFACT_DIR/partitions.bin" \
+      0xe000 "$ARTIFACT_DIR/boot_app0.bin" \
+      0x10000 "$ARTIFACT_DIR/firmware.bin"
+    echo "Done. Power-cycle the device if needed."
+    exit 0
+  fi
 fi
 
 # Fallback: single image
@@ -127,6 +171,6 @@ if [[ "$DEVICE_ID" == "t_beam_1w" && -f "$ARTIFACT_DIR/firmware.factory.bin" ]];
   fi
 fi
 
-echo "Flashing $BIN_PATH to $PORT at $ADDR..."
-"$ESPTOOL" --chip esp32s3 --port "$PORT" write-flash "${FLASH_EXTRA[@]}" "$ADDR" "$BIN_PATH"
+echo "Flashing $BIN_PATH to $PORT (chip=$TARGET_CHIP) at $ADDR..."
+"$ESPTOOL" --chip "$TARGET_CHIP" --port "$PORT" write-flash "${FLASH_EXTRA[@]}" "$ADDR" "$BIN_PATH"
 echo "Done. Power-cycle the device if needed."

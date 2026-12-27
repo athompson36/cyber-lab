@@ -188,7 +188,7 @@
         <td>${escapeHtml(it.part_number || "")}</td>
         <td>${escapeHtml(it.location || "")}</td>
         <td>${escapeHtml(it.manufacturer || "")}</td>
-        <td>${it.datasheet_url ? '<a href="' + escapeHtml(it.datasheet_url) + '" target="_blank" rel="noopener">Link</a>' : ""}</td>
+        <td>${safeUrl(it.datasheet_url) ? '<a href="' + escapeHtml(safeUrl(it.datasheet_url)) + '" target="_blank" rel="noopener">Link</a>' : ""}</td>
       </tr>
     `
       )
@@ -443,7 +443,7 @@
             <dt>Tags</dt><dd class="tags-list">${escapeHtml(tagsStr)}</dd>
             <dt>Specs</dt><dd><pre class="specs-json">${escapeHtml(specStr)}</pre></dd>
             <dt>Notes</dt><dd>${escapeHtml(item.notes || "—")}</dd>
-            ${item.datasheet_url ? "<dt>Datasheet</dt><dd><a href=\"" + escapeHtml(item.datasheet_url) + "\" target=\"_blank\" rel=\"noopener\">Open</a></dd>" : ""}
+            ${safeUrl(item.datasheet_url) ? "<dt>Datasheet</dt><dd><a href=\"" + escapeHtml(safeUrl(item.datasheet_url)) + "\" target=\"_blank\" rel=\"noopener\">Open</a></dd>" : ""}
           </dl>
           <div class="detail-add-to-project" id="detail-add-to-project">
             <h3>Add to project</h3>
@@ -545,6 +545,13 @@
     const div = document.createElement("div");
     div.textContent = s;
     return div.innerHTML;
+  }
+
+  function safeUrl(u) {
+    if (!u || typeof u !== "string") return "";
+    const trimmed = u.trim();
+    if (/^https?:\/\//i.test(trimmed) || trimmed.startsWith("/")) return trimmed;
+    return "";
   }
 
   function loadAiSettings() {
@@ -839,7 +846,7 @@
         const list = data.cameras || [];
         const err = data.error || "";
         sel.innerHTML = list.length
-          ? list.map((c) => "<option value=\"" + c.id + "\">" + escapeHtml(c.name) + "</option>").join("")
+          ? list.map((c) => "<option value=\"" + escapeHtml(String(c.id)) + "\">" + escapeHtml(c.name) + "</option>").join("")
           : "<option value=\"0\">Camera 0</option>";
         if (selectedId != null && list.some((c) => String(c.id) === String(selectedId))) sel.value = String(selectedId);
         if (err && list.length === 0) {
@@ -1671,7 +1678,7 @@
             deviceSel.innerHTML = "<option value=\"\">— Select device —</option>" + (data.devices || []).map((d) => "<option value=\"" + escapeHtml(d.id) + "\">" + escapeHtml(d.name || d.id) + "</option>").join("");
           }
           if (regionSel) {
-            regionSel.innerHTML = "<option value=\"\">— Select region —</option>" + (data.rf_presets || []).map((p) => "<option value=\"" + escapeHtml(p.id) + "\">" + escapeHtml(p.name || p.id) + " " + (p.legal_warning ? "(" + p.legal_warning.substring(0, 40) + "…)" : "") + "</option>").join("");
+            regionSel.innerHTML = "<option value=\"\">— Select region —</option>" + (data.rf_presets || []).map((p) => "<option value=\"" + escapeHtml(p.id) + "\">" + escapeHtml(p.name || p.id) + " " + (p.legal_warning ? "(" + escapeHtml(p.legal_warning.substring(0, 40)) + "…)" : "") + "</option>").join("");
           }
           renderSteps();
         })

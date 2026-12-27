@@ -389,7 +389,7 @@ def main() -> int:
         print("       source .venv/bin/activate")
     print("  2. Start the web app (from repo root):")
     print("       python inventory/app/app.py")
-    print("  3. Open http://127.0.0.1:5000 in your browser.")
+    print("  3. Open http://127.0.0.1:5050 in your browser.")
     print("  4. In the app: set AI API key (AI settings) and paths (Paths) if needed.")
     print("  5. For firmware builds: ensure Docker is running and use Backup/Flash tab.")
     print()

@@ -77,15 +77,15 @@ Or with esptool directly: `esptool --chip esp32s3 --port /dev/cu.usbmodem* write
 | [current_project.md](current_project.md) | Cyber-Lab project list (ESP32 & SBC) and lab context. |
 | [inventory/README.md](inventory/README.md) | Hardware catalog: SBCs, controllers, sensors, accessories, components (specs + datasheets). |
 
-### Rebuild containers after code changes
+### Deploy to fs-dev after code changes
 
-When you change the **inventory app** or **MCP server** code, rebuild the images so containers use the latest code:
+We run the lab on **fs-dev (192.168.4.100)**, not local Docker. When you change the **inventory app** or **MCP server** code, deploy so the server builds and runs the new code:
 
 ```bash
-./scripts/rebuild-containers.sh
+./scripts/deploy-cyber-lab-to-fs-dev.sh andrew@192.168.4.100
 ```
 
-Then start the inventory app with `docker compose -f inventory/app/docker-compose.yml up` (or `up -d --build` for detached). Compose uses **`restart: unless-stopped`** so containers auto-restart on failure and start when the Docker daemon starts.
+Then open **http://192.168.4.100:5050**. The build runs on fs-dev. For local Docker testing only, run `./scripts/rebuild-containers.sh` then `docker compose -f inventory/app/docker-compose.yml up -d`.
 
 ---
 

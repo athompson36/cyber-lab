@@ -42,18 +42,18 @@ Use `docker compose -f inventory/app/docker-compose.yml up -d` (local) or on fs-
 
 ---
 
-## 4. Rebuild after code changes
+## 4. Deploy after code changes (fs-dev is primary)
 
-- When **inventory app** or **MCP server** code changes, rebuild so running images match:
+- We **do not use the local Docker container** for running the app; the lab runs on **fs-dev**. When **inventory app** or **MCP server** code changes, deploy to fs-dev so the server builds and runs the new code:
+  ```bash
+  ./scripts/deploy-cyber-lab-to-fs-dev.sh andrew@192.168.4.100
+  ```
+  The build runs on fs-dev; no local Docker needed. Then open http://192.168.4.100:5050.
+- **Local rebuild** (optional, for testing with local Docker only):
   ```bash
   ./scripts/rebuild-containers.sh
+  docker compose -f inventory/app/docker-compose.yml up -d
   ```
-  Or manually:
-  ```bash
-  docker compose -f inventory/app/docker-compose.yml build
-  docker compose -f mcp-server/docker-compose.yml build
-  ```
-- Restart containers (or `docker compose up`) to use new images. Cursor will use a new MCP image on next MCP call after rebuild.
 
 ---
 

@@ -22,6 +22,11 @@ PATH_SETTINGS_PATH = os.path.join(ARTIFACTS_DIR, "path_settings.json")
 # Optional: set OPENAI_API_KEY for AI (env takes precedence over file)
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
 
+# Optional: set CYBER_LAB_API_TOKEN to require Bearer / X-API-Key auth on mutating /api/* routes
+def get_api_auth_token():
+    """Return configured API auth token (empty string if disabled)."""
+    return (os.environ.get("CYBER_LAB_API_TOKEN") or "").strip()
+
 
 def _load_ai_settings_file():
     """Read AI settings from file. Returns dict with api_key, model, base_url (never expose api_key to clients)."""
@@ -162,6 +167,7 @@ FLASH_DEVICES = {
         "chip": "esp32s3",
         "flash_size": "16MB",
         "flash_mode": "qio",
+        "firmware_flash_modes": {"meshcore": "qio", "meshtastic": "dio"},
         "description": "LilyGO T-Beam 1W (ESP32-S3)",
     },
     "t_deck_plus": {
@@ -201,7 +207,7 @@ BUILD_CONFIG = {
         },
         "meshtastic": {
             "path": "devices/t_beam_1w/firmware/meshtastic/repo",
-            "envs": ["tbeam-1w"],
+            "envs": ["t-beam-1w"],
             "build_subdir": "firmware",  # PlatformIO project is in repo/firmware
         },
     },

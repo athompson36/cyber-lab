@@ -19,8 +19,8 @@ RUN pip install --no-cache-dir torch torchvision --index-url https://download.py
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# App code (config, routes, vision_ops, …)
-COPY config.py app.py updates.py flash_ops.py project_ops.py project_templates.py map_ops.py device_ops.py debug_ops.py config_wizard_ops.py vision_ops.py device_catalog.json ./
+# App code (config, routes, vision_ops, datasheet_ops, …)
+COPY config.py app.py updates.py flash_ops.py project_ops.py project_templates.py map_ops.py device_ops.py datasheet_ops.py debug_ops.py config_wizard_ops.py vision_ops.py device_catalog.json ./
 COPY static/ static/
 COPY templates/ templates/
 

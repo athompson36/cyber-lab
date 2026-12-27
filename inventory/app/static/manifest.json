@@ -1,7 +1,7 @@
 {
-  "name": "Lab Inventory",
-  "short_name": "Lab",
-  "description": "ESP32 firmware lab — inventory, flash, debug, project planning",
+  "name": "Cyber-Lab",
+  "short_name": "Cyber-Lab",
+  "description": "Cyber-Lab — embedded firmware, hardware inventory, flash, workspace AI, and project planning",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0f1419",
