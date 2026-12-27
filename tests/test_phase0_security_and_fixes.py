@@ -1,4 +1,4 @@
-"""Phase 0 regression, security, and repository contract tests for Cyber-Lab."""
+"""Phase 0 & Phase 1 security, repo contract, and Flask Blueprint regression tests for Cyber-Lab."""
 from __future__ import annotations
 
 import json
@@ -36,9 +36,10 @@ class TestRepoContractsAndConfigs(unittest.TestCase):
                 f"{child.name} missing DEVICE_CONTEXT.md",
             )
 
-    def test_dockerfile_copies_datasheet_ops(self):
+    def test_dockerfile_copies_blueprints_services_and_gunicorn(self):
         content = (APP_DIR / "Dockerfile").read_text(encoding="utf-8")
-        self.assertIn("datasheet_ops.py", content)
+        for expected in ("datasheet_ops.py", "gunicorn.conf.py", "COPY routes/ routes/", "COPY services/ services/", "gunicorn"):
+            self.assertIn(expected, content)
 
     def test_deploy_script_preserves_runtime_state(self):
         content = (REPO_ROOT / "scripts" / "deploy-cyber-lab-to-fs-dev.sh").read_text(encoding="utf-8")
@@ -63,6 +64,14 @@ class TestRepoContractsAndConfigs(unittest.TestCase):
         import config
         self.assertIn("t-beam-1w", config.BUILD_CONFIG["t_beam_1w"]["meshtastic"]["envs"])
         self.assertNotIn("tbeam-1w", config.BUILD_CONFIG["t_beam_1w"]["meshtastic"]["envs"])
+
+    def test_modular_frontend_assets_present(self):
+        js_modules = list((APP_DIR / "static" / "js" / "modules").glob("*.js"))
+        css_partials = list((APP_DIR / "static" / "css" / "partials").glob("*.css"))
+        self.assertGreaterEqual(len(js_modules), 10)
+        self.assertGreaterEqual(len(css_partials), 4)
+        base_html = (APP_DIR / "templates" / "base.html").read_text(encoding="utf-8")
+        self.assertIn('type="module"', base_html)
 
 
 class TestSecurityAndOpsHardening(unittest.TestCase):
@@ -138,18 +147,15 @@ class TestSecurityAndOpsHardening(unittest.TestCase):
                 mock.patch.object(flash_ops, "ARTIFACTS_DIR", art_dir),
                 mock.patch.object(flash_ops, "BACKUPS_DIR", bkp_dir),
             ):
-                # Artifact cannot be deleted without allow_artifact=True
                 ok, err = flash_ops.delete_artifact_or_backup("artifacts/t_beam_1w/meshcore/2026-02-23/firmware.factory.bin")
                 self.assertFalse(ok)
                 self.assertIn("immutable", err.lower())
                 self.assertTrue(os.path.isfile(fw_file))
 
-                # Backup can be deleted cleanly
                 ok, err = flash_ops.delete_artifact_or_backup("artifacts/backups/backup_test.bin")
                 self.assertTrue(ok, err)
                 self.assertFalse(os.path.isfile(bkp_file))
 
-                # Traversal blocked
                 ok, _ = flash_ops.delete_artifact_or_backup("../outside.bin")
                 self.assertFalse(ok)
 
@@ -160,10 +166,8 @@ class TestSecurityAndOpsHardening(unittest.TestCase):
         except ImportError:
             self.skipTest("numpy/cv2 not installed in this Python interpreter")
 
-        # Shuffled corners of a rotated/skewed quad
         pts = np.array([[420, 380], [90, 310], [390, 70], [110, 60]], dtype=np.float32)
         ordered = vision_ops._order_quad_corners(pts)
-        # Expected: TL=[110,60], TR=[390,70], BR=[420,380], BL=[90,310]
         self.assertEqual(ordered[0].tolist(), [110.0, 60.0])
         self.assertEqual(ordered[1].tolist(), [390.0, 70.0])
         self.assertEqual(ordered[2].tolist(), [420.0, 380.0])
@@ -178,7 +182,7 @@ class TestSecurityAndOpsHardening(unittest.TestCase):
 
 
 class TestFlaskAppSecurityRoutes(unittest.TestCase):
-    """Test Flask HTTP endpoints via test_client (no live server required)."""
+    """Test Flask HTTP endpoints via create_app() factory and test_client."""
 
     @classmethod
     def setUpClass(cls):
@@ -186,14 +190,22 @@ class TestFlaskAppSecurityRoutes(unittest.TestCase):
             import app as flask_app_mod
         except ImportError as e:
             raise unittest.SkipTest(f"Flask app dependencies missing: {e}")
-        cls.app_mod = flask_app_mod
-        cls.client = flask_app_mod.app.test_client()
+        cls.app = flask_app_mod.create_app({"TESTING": True})
+        cls.client = cls.app.test_client()
+
+    def test_blueprints_registered(self):
+        expected = {
+            "inventory", "settings", "docker", "workspace", "devices",
+            "config_wizard", "maps", "debug", "flash", "projects",
+        }
+        self.assertTrue(expected.issubset(set(self.app.blueprints.keys())))
 
     def test_ai_settings_blocks_base_url_exfiltration(self):
+        import config
         with (
-            mock.patch.object(self.app_mod, "get_openai_api_key", return_value="sk-real-secret"),
-            mock.patch.object(self.app_mod, "get_openai_base_url", return_value=""),
-            mock.patch.object(self.app_mod, "save_ai_settings") as mock_save,
+            mock.patch.object(config, "get_openai_api_key", return_value="sk-real-secret"),
+            mock.patch.object(config, "get_openai_base_url", return_value=""),
+            mock.patch.object(config, "save_ai_settings") as mock_save,
         ):
             resp = self.client.post(
                 "/api/settings/ai",
@@ -202,7 +214,6 @@ class TestFlaskAppSecurityRoutes(unittest.TestCase):
             self.assertEqual(resp.status_code, 400)
             mock_save.assert_not_called()
 
-            # Invalid scheme also rejected
             resp2 = self.client.post(
                 "/api/settings/ai",
                 json={"base_url": "ftp://evil.example", "api_key": "sk-new"},
@@ -212,15 +223,12 @@ class TestFlaskAppSecurityRoutes(unittest.TestCase):
 
     def test_optional_api_token_auth_middleware(self):
         with mock.patch.dict(os.environ, {"CYBER_LAB_API_TOKEN": "super-secret-token"}):
-            # GET remains readable
             resp_get = self.client.get("/api/settings/ai")
             self.assertEqual(resp_get.status_code, 200)
 
-            # Mutating POST rejected without token
             resp_no_auth = self.client.post("/api/projects", json={"title": "Blocked"})
             self.assertEqual(resp_no_auth.status_code, 401)
 
-            # Wrong token rejected
             resp_bad = self.client.post(
                 "/api/projects",
                 json={"title": "Blocked"},
@@ -228,7 +236,6 @@ class TestFlaskAppSecurityRoutes(unittest.TestCase):
             )
             self.assertEqual(resp_bad.status_code, 401)
 
-            # Valid Bearer token accepted (validation error 400 proves auth passed)
             resp_ok = self.client.post(
                 "/api/projects",
                 json={"title": ""},
@@ -237,11 +244,12 @@ class TestFlaskAppSecurityRoutes(unittest.TestCase):
             self.assertEqual(resp_ok.status_code, 400)
 
     def test_docker_container_action_refuses_non_lab_container(self):
+        from services import docker_ops
         with (
-            mock.patch.object(self.app_mod, "_docker_available", return_value=(True, "27.0.0")),
+            mock.patch.object(docker_ops, "docker_available", return_value=(True, "27.0.0")),
             mock.patch.object(
-                self.app_mod,
-                "_docker_containers",
+                docker_ops,
+                "docker_containers",
                 return_value=[{"id": "abc123def456", "name": "cyber-lab-web", "image": "cyber-lab-web:latest", "state": "running", "status": "Up"}],
             ),
         ):
@@ -250,7 +258,8 @@ class TestFlaskAppSecurityRoutes(unittest.TestCase):
             self.assertIn("Refused", resp.get_json().get("error", ""))
 
     def test_flash_routes_reject_path_traversal(self):
-        with mock.patch.object(self.app_mod, "_release_port"):
+        from routes import flash as flash_routes
+        with mock.patch.object(flash_routes, "_release_port"):
             resp_restore = self.client.post(
                 "/api/flash/restore",
                 data={"port": "/dev/ttyUSB0", "device_id": "t_beam_1w", "path": "../../etc/passwd"},
@@ -269,15 +278,17 @@ class TestFlaskAppSecurityRoutes(unittest.TestCase):
         self.assertEqual(self.client.post("/api/debug/serial/start", json={"port": "/dev/null", "baud": "nope"}).status_code, 400)
 
     def test_flash_devices_and_ports_endpoints(self):
+        import config
+        import flash_ops
+
         resp_dev = self.client.get("/api/flash/devices")
         self.assertEqual(resp_dev.status_code, 200)
         ids = {d["id"] for d in resp_dev.get_json().get("devices", [])}
         self.assertIn("t_beam_1w", ids)
 
-        # On fs-dev container WITH ports passed through, in_container_no_usb must NOT be True
         with (
-            mock.patch.object(self.app_mod, "REPO_ROOT", "/workspace"),
-            mock.patch.object(self.app_mod, "list_serial_ports", return_value=[{"port": "/dev/ttyUSB0", "description": "USB"}]),
+            mock.patch.object(config, "REPO_ROOT", "/workspace"),
+            mock.patch.object(flash_ops, "list_serial_ports", return_value=[{"port": "/dev/ttyUSB0", "description": "USB"}]),
         ):
             resp_ports = self.client.get("/api/flash/ports")
             self.assertEqual(resp_ports.status_code, 200)

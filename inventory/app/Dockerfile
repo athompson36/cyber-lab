@@ -19,8 +19,10 @@ RUN pip install --no-cache-dir torch torchvision --index-url https://download.py
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# App code (config, routes, vision_ops, datasheet_ops, …)
-COPY config.py app.py updates.py flash_ops.py project_ops.py project_templates.py map_ops.py device_ops.py datasheet_ops.py debug_ops.py config_wizard_ops.py vision_ops.py device_catalog.json ./
+# App code (factory, routes Blueprints, services, ops, gunicorn WSGI config)
+COPY config.py app.py gunicorn.conf.py updates.py flash_ops.py project_ops.py project_templates.py map_ops.py device_ops.py datasheet_ops.py debug_ops.py config_wizard_ops.py vision_ops.py device_catalog.json ./
+COPY routes/ routes/
+COPY services/ services/
 COPY static/ static/
 COPY templates/ templates/
 
@@ -29,4 +31,4 @@ ENV REPO_ROOT=/workspace
 ENV PORT=5050
 EXPOSE 5050
 
-CMD ["python", "app.py"]
+CMD ["gunicorn", "-c", "gunicorn.conf.py", "app:app"]

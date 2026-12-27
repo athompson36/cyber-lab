@@ -150,120 +150,45 @@ INVENTORY_CATEGORY_FILES = {
 
 def add_item_to_inventory(device_id, name, vendor="", mcu="", category="controller", datasheet_url=None):
     """
-    Append one item to inventory/items/<category>.yaml. Uses device_id as item id.
-    Returns (success, message). Idempotent: if id already exists in that file, skip and return success.
-    Appends as YAML text to preserve existing file comments and formatting.
+    Append one item to inventory/items/<category>.yaml AND immediately upsert it into SQLite.
+    Idempotent: if id already exists in that file, skip and return success.
     """
-    if not yaml:
-        return False, "PyYAML required to add to inventory"
-    category = (category or "controller").strip().lower()
-    if category not in INVENTORY_CATEGORY_FILES:
-        return False, f"Invalid inventory category: {category}"
-    root = _repo_root()
-    items_dir = os.path.join(root, "inventory", "items")
-    filename = INVENTORY_CATEGORY_FILES[category]
-    path = os.path.join(items_dir, filename)
-    if not os.path.isfile(path):
-        return False, f"Inventory file not found: inventory/items/{filename}"
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            data = yaml.safe_load(f) or {}
-    except (yaml.YAMLError, OSError) as e:
-        return False, f"Cannot read inventory file: {e}"
-    items = data.get("items") or []
-    if any((it.get("id") or "") == device_id for it in items):
-        return True, "Already in inventory"
-    entry = {
-        "id": device_id,
-        "name": (name or device_id).strip(),
-        "manufacturer": (vendor or "").strip() or None,
-        "part_number": None,
-        "model": (mcu or "").strip() or None,
-        "quantity": 1,
-        "location": "",
-        "specs": {"mcu": (mcu or "").strip()} if (mcu or "").strip() else {},
-        "datasheet_url": (datasheet_url or "").strip() or None,
-        "datasheet_file": None,
-        "notes": f"Added from device wizard. See devices/{device_id}/.",
-        "used_in": [device_id],
-        "tags": [device_id],
-    }
-    # Append as a single list item so we don't rewrite the whole file (preserves comments/formatting)
-    block = yaml.dump([entry], default_flow_style=False, allow_unicode=True, sort_keys=False)
-    # First line is "- id: ..."; indent it to match "  - id: ..." in the file
-    lines = block.strip().split("\n")
-    indented = "\n".join("  " + line for line in lines)
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            content = f.read()
-        if not content.rstrip().endswith("\n"):
-            content = content.rstrip() + "\n"
-        content = content + "\n" + indented + "\n"
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(content)
-    except OSError as e:
-        return False, f"Cannot write inventory file: {e}"
-    return True, f"Added to inventory/items/{filename}"
+    from services.inventory_store import add_item_to_yaml_and_db
+
+    ok, msg, _ = add_item_to_yaml_and_db(
+        item_id=device_id,
+        name=(name or device_id).strip(),
+        category=category or "controller",
+        manufacturer=(vendor or "").strip() or None,
+        model=(mcu or "").strip() or None,
+        quantity=1,
+        specs={"mcu": (mcu or "").strip()} if (mcu or "").strip() else {},
+        datasheet_url=(datasheet_url or "").strip() or None,
+        notes=f"Added from device wizard. See devices/{device_id}/.",
+        used_in=[device_id],
+        tags=[device_id],
+        unique_suffix=False,
+    )
+    return ok, msg
 
 
 def add_bom_row_to_inventory(name, part_number=None, quantity=1, category="component"):
     """
-    Append a BOM row as a new item to inventory/items/<category>.yaml.
-    Generates id from name (slug). Returns (success, message).
+    Append a BOM row to inventory/items/<category>.yaml AND immediately upsert it into SQLite.
+    Generates unique slug id from name. Returns (success, message).
     """
-    if not yaml:
-        return False, "PyYAML required to add to inventory"
-    category = (category or "component").strip().lower()
-    if category not in INVENTORY_CATEGORY_FILES:
-        return False, f"Invalid inventory category: {category}"
-    root = _repo_root()
-    items_dir = os.path.join(root, "inventory", "items")
-    filename = INVENTORY_CATEGORY_FILES[category]
-    path = os.path.join(items_dir, filename)
-    if not os.path.isfile(path):
-        return False, f"Inventory file not found: inventory/items/{filename}"
-    item_id = re.sub(r"[^a-z0-9_]", "_", (name or "").strip().lower()).strip("_") or "item"
-    # Ensure unique id (append suffix if needed)
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            data = yaml.safe_load(f) or {}
-    except (yaml.YAMLError, OSError) as e:
-        return False, f"Cannot read inventory file: {e}"
-    items = data.get("items") or []
-    base_id = item_id
-    n = 0
-    while any((it.get("id") or "") == item_id for it in items):
-        n += 1
-        item_id = f"{base_id}_{n}"
-    entry = {
-        "id": item_id,
-        "name": (name or "").strip() or item_id,
-        "manufacturer": None,
-        "part_number": (part_number or "").strip() or None,
-        "model": None,
-        "quantity": int(quantity) if quantity is not None else 1,
-        "location": "",
-        "specs": {},
-        "datasheet_url": None,
-        "datasheet_file": None,
-        "notes": "Added from project BOM.",
-        "used_in": [],
-        "tags": [],
-    }
-    block = yaml.dump([entry], default_flow_style=False, allow_unicode=True, sort_keys=False)
-    lines = block.strip().split("\n")
-    indented = "\n".join("  " + line for line in lines)
-    try:
-        with open(path, "r", encoding="utf-8") as f:
-            content = f.read()
-        if not content.rstrip().endswith("\n"):
-            content = content.rstrip() + "\n"
-        content = content + "\n" + indented + "\n"
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(content)
-    except OSError as e:
-        return False, f"Cannot write inventory file: {e}"
-    return True, f"Added to inventory/items/{filename}. Run scripts/build_db.py to refresh the database."
+    from services.inventory_store import add_item_to_yaml_and_db
+
+    ok, msg, _ = add_item_to_yaml_and_db(
+        item_id=None,
+        name=(name or "").strip() or "item",
+        category=category or "component",
+        part_number=(part_number or "").strip() or None,
+        quantity=int(quantity) if quantity is not None else 1,
+        notes="Added from project BOM.",
+        unique_suffix=True,
+    )
+    return ok, msg
 
 
 def _references_block(doc_links):

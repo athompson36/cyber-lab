@@ -1,0 +1,386 @@
+
+/* PCB and 3D preview windows */
+.project-design-preview-block {
+  margin-top: 0.5rem;
+}
+.project-preview-caption {
+  margin: 0 0 0.5rem 0;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+.project-preview-wrap {
+  min-height: 200px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.project-preview-pcb-wrap {
+  min-height: 220px;
+  padding: 0.5rem;
+}
+.project-preview-canvas {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 4px;
+  background: #0d1117;
+}
+.project-preview-3d-wrap {
+  min-height: 280px;
+  position: relative;
+}
+.project-preview-3d {
+  width: 100%;
+  height: 280px;
+  min-height: 280px;
+  background: linear-gradient(180deg, #161b22 0%, #0d1117 100%);
+}
+.project-preview-3d canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.inventory-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+.inventory-filters input,
+.inventory-filters select {
+  padding: 0.35rem 0.5rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  font-size: 0.8125rem;
+}
+.inventory-filters button {
+  padding: 0.35rem 0.75rem;
+  background: var(--accent);
+  color: var(--bg);
+  border: none;
+  border-radius: 4px;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.results-header {
+  margin-bottom: 0.75rem;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.inventory-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+.inventory-table th,
+.inventory-table td {
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+.inventory-table th {
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.inventory-table th.sortable {
+  cursor: pointer;
+  user-select: none;
+}
+.inventory-table th.sortable:hover {
+  color: var(--accent);
+}
+.inventory-table tbody tr {
+  cursor: pointer;
+}
+.inventory-table tbody tr:hover {
+  background: var(--accent-dim);
+}
+.inventory-table .qty {
+  font-variant-numeric: tabular-nums;
+}
+.inventory-table .category {
+  text-transform: capitalize;
+}
+.inventory-table a {
+  color: var(--accent);
+  text-decoration: none;
+}
+.inventory-table a:hover {
+  text-decoration: underline;
+}
+
+.detail-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  width: 100%;
+  max-width: 420px;
+  height: 100%;
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+  padding: 1.5rem;
+  overflow-y: auto;
+  z-index: 100;
+}
+.detail-panel[hidden] {
+  display: none;
+}
+.detail-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+.detail-head-row h2 {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+}
+.detail-edit-btn {
+  flex-shrink: 0;
+  padding: 0.35rem 0.75rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+.detail-edit-btn:hover {
+  background: var(--border);
+  color: var(--text);
+}
+.detail-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.detail-edit-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.detail-edit-field label {
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+.detail-edit-field input,
+.detail-edit-field textarea {
+  padding: 0.4rem 0.5rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  font-size: 0.875rem;
+}
+.detail-edit-field textarea {
+  resize: vertical;
+  min-height: 4rem;
+}
+.detail-edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+.detail-save-btn,
+.detail-cancel-btn {
+  padding: 0.4rem 0.75rem;
+  font-size: 0.875rem;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.detail-save-btn {
+  background: var(--accent);
+  color: var(--bg);
+  border: none;
+}
+.detail-save-btn:hover {
+  opacity: 0.9;
+}
+.detail-cancel-btn {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+.detail-cancel-btn:hover {
+  background: var(--border);
+}
+.detail-add-to-project {
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+.detail-add-to-project h3 {
+  margin: 0 0 0.5rem 0;
+  font-size: 1rem;
+}
+.detail-add-hint {
+  margin: 0 0 0.5rem 0;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+.detail-add-to-project-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 0.25rem;
+}
+.detail-add-to-project select,
+.detail-add-to-project input[type="number"] {
+  padding: 0.35rem 0.5rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  font-size: 0.8125rem;
+}
+.detail-add-to-project-row select {
+  min-width: 140px;
+}
+.detail-add-to-project button {
+  padding: 0.35rem 0.75rem;
+  background: var(--accent);
+  color: var(--bg);
+  border: none;
+  border-radius: 4px;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+.detail-add-to-project button:last-of-type {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+.detail-add-to-project button:last-of-type:hover {
+  background: var(--border);
+}
+.detail-add-to-project .flash-status {
+  margin-left: 0.5rem;
+  font-size: 0.8125rem;
+}
+.bom-actions {
+  white-space: nowrap;
+}
+.bom-actions button,
+.bom-actions select {
+  margin-right: 0.35rem;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.75rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  cursor: pointer;
+}
+.bom-actions button:hover {
+  background: var(--border);
+}
+.bom-actions .bom-remove-btn {
+  color: var(--warning);
+}
+.close-detail {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  font-size: 1.5rem;
+  line-height: 1;
+  background: transparent;
+  color: var(--text-muted);
+  border: none;
+  cursor: pointer;
+}
+.close-detail:hover {
+  color: var(--text);
+}
+#detail-content {
+  font-size: 0.875rem;
+}
+#detail-content h2 {
+  margin: 0 0 1rem 0;
+  font-size: 1.125rem;
+}
+#detail-content dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 1.5rem;
+}
+#detail-content dt {
+  color: var(--text-muted);
+  margin: 0;
+}
+#detail-content dd {
+  margin: 0;
+}
+#detail-content .specs-json,
+#detail-content .tags-list {
+  word-break: break-word;
+}
+
+.footer {
+  padding: 1rem 2rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+.footer code {
+  background: var(--surface);
+  padding: 0.1rem 0.3rem;
+  border-radius: 4px;
+}
+
+@media (max-width: 768px) {
+  .header { padding: 1rem; }
+  .header h1 { font-size: 1.2rem; }
+  .main { padding: 1rem; }
+  .tabs { gap: 0.15rem; overflow-x: auto; flex-wrap: nowrap; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab-btn { white-space: nowrap; font-size: 0.75rem; padding: 0.4rem 0.6rem; flex-shrink: 0; }
+  .search-row, .ai-row { flex-direction: column; }
+  .search-row input[type="text"],
+  .ai-row input[type="text"] { min-width: 0; width: 100%; }
+  .toolbar { gap: 0.75rem; }
+}
+@media (max-width: 640px) {
+  .header, .main {
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+  }
+  .inventory-table th:nth-child(n+4),
+  .inventory-table td:nth-child(n+4) {
+    display: none;
+  }
+  .inventory-table { font-size: 0.75rem; }
+  .inventory-table th, .inventory-table td { padding: 0.4rem 0.5rem; }
+  .flash-panel, .debug-panel { padding: 0.75rem; }
+  .flash-form { flex-direction: column; }
+  .flash-form select, .flash-form button { width: 100%; }
+  .footer { font-size: 0.7rem; padding: 0.75rem; }
+  .config-wizard-steps { min-width: 0; }
+}

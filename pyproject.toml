@@ -1,8 +1,8 @@
 [project]
-name = "cyberdeck-manager"
-version = "0.1.0"
-description = "Device, firmware, map, and flash lifecycle manager — CLI"
-readme = "docs/CYBERDECK_MANAGER_SPEC.md"
+name = "cyber-lab"
+version = "0.2.0"
+description = "Cyber-Lab — unified embedded firmware lab, hardware inventory, Workspace AI, and Cyberdeck CLI"
+readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
   "typer[all]>=0.9.0",
@@ -13,8 +13,25 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-web = ["fastapi", "uvicorn"]
-dev = ["pytest", "ruff"]
+web = [
+  "flask>=3.0",
+  "gunicorn>=22.0",
+  "pyyaml>=6.0",
+  "openai>=1.0",
+  "pypdf>=4.0",
+  "duckduckgo-search>=6.0",
+]
+vision = [
+  "opencv-python-headless>=4.8",
+  "ultralytics>=8.0.0",
+]
+e2e = [
+  "playwright>=1.40",
+]
+dev = [
+  "pytest>=8.0",
+  "ruff>=0.6",
+]
 
 [project.scripts]
 cyberdeck = "cyberdeck_cli.main:app"
@@ -25,6 +42,10 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 include = ["cyberdeck_cli*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-v"
 
 [tool.ruff]
 line-length = 100

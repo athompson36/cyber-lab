@@ -1,5 +1,14 @@
-const CACHE = "lab-v1";
-const PRECACHE = ["/", "/static/css/style.css", "/static/js/app.js"];
+const CACHE = "lab-v2";
+const PRECACHE = [
+  "/",
+  "/static/css/style.css",
+  "/static/css/partials/base.css",
+  "/static/css/partials/panels.css",
+  "/static/css/partials/wizards.css",
+  "/static/css/partials/previews.css",
+  "/static/js/app.js",
+  "/static/js/modules/utils.js",
+];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE)));

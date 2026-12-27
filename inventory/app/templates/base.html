@@ -6,23 +6,23 @@
   <meta name="theme-color" content="#1a2332">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title>{% block title %}Lab Inventory{% endblock %}</title>
+  <title>{% block title %}Cyber-Lab{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
   <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}">
   <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/icon-192.png') }}">
 </head>
 <body>
   <header class="header">
-    <h1>Lab Inventory</h1>
-    <p class="subtitle">SBCs, controllers, sensors, accessories & components</p>
+    <h1>Cyber-Lab</h1>
+    <p class="subtitle">Hardware inventory, firmware builds, flashing, Workspace AI &amp; project planning</p>
   </header>
   <main class="main">
     {% block content %}{% endblock %}
   </main>
   <footer class="footer">
-    <p>Source: <code>inventory/items/*.yaml</code> → <code>inventory.db</code>. Edit YAML and run <code>build_db.py</code> to refresh.</p>
+    <p>Source: <code>inventory/items/*.yaml</code> ↔ <code>inventory.db</code> (synced automatically on UI edits).</p>
   </footer>
-  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+  <script type="module" src="{{ url_for('static', filename='js/app.js') }}"></script>
   <script>if("serviceWorker"in navigator)navigator.serviceWorker.register("/static/sw.js")</script>
   {% block scripts %}{% endblock %}
 </body>

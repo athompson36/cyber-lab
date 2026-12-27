@@ -31,20 +31,20 @@
 
 ---
 
-## Roadmap Phase 1: Modular Architecture, Persistence & Testing (P1) — ⬜ NEXT
+## Roadmap Phase 1: Modular Architecture, Persistence & Testing (P1) — ✅ DONE (2026-12-27)
 
 | # | Task | Status |
 |---|------|--------|
-| 1.1 | Split `inventory/app/app.py` into Flask Blueprints (`create_app()` factory + context-managed DB) | ⬜ |
-| 1.2 | Replace Werkzeug dev server with Gunicorn/WSGI in `inventory/app/Dockerfile` | ⬜ |
-| 1.3 | Resolve YAML ↔ SQLite split-brain persistence via single `inventory_store` write path | ⬜ |
-| 1.4 | Stream containerized build jobs asynchronously (SSE) from the Web UI via `platformio-lab`/`esp-idf-lab` | ⬜ |
-| 1.5 | Split `inventory/app/static/js/app.js` into ES modules and modularize `style.css` | ⬜ |
-| 1.6 | Expand `pytest` coverage (all routes, `cyberdeck_cli`, `vision_ops`) and consolidate `pyproject*.toml` | ⬜ |
+| 1.1 | Split `inventory/app/app.py` into Flask Blueprints (`create_app()` factory + request-scoped DB) | ✅ |
+| 1.2 | Replace Werkzeug dev server with Gunicorn/WSGI in `inventory/app/Dockerfile` (`gunicorn.conf.py`) | ✅ |
+| 1.3 | Resolve YAML ↔ SQLite split-brain persistence via single `services/inventory_store.py` write path | ✅ |
+| 1.4 | Stream containerized build jobs asynchronously (SSE) from the Web UI via `services/build_jobs.py` | ✅ |
+| 1.5 | Split `inventory/app/static/js/app.js` into 11 ES modules and modularize `style.css` into 4 partials | ✅ |
+| 1.6 | Expand automated `tests/` coverage (Blueprints, store, SSE builds, `cyberdeck_cli`, wizards) and consolidate `pyproject.toml` | ✅ |
 
 ---
 
-## Roadmap Phase 2: Production `fs-dev` Fleet & Multi-Device Core (P1–P2)
+## Roadmap Phase 2: Production `fs-dev` Fleet & Multi-Device Core (P1–P2) — ⬜ NEXT
 
 | # | Task | Status |
 |---|------|--------|

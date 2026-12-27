@@ -241,7 +241,7 @@ Items from MeshCore README “Road-Map / To-Do” that affect this lab or T-Beam
 
 ### P4 — Comprehensive Multi-Phase Roadmap (Next)
 
-- **Phase 1 (Architecture & Quality):** Split `app.py` into Flask Blueprints & `app.js` into ES modules; Gunicorn WSGI server; unify YAML ↔ SQLite persistence; expand `pytest` coverage; consolidate `pyproject*.toml`.
+- **Phase 1 (Architecture & Quality — ✅ Done 2026-12-27):** Split `app.py` into 10 Flask Blueprints + 6 `services/` modules (`create_app()`); Gunicorn WSGI (`gunicorn.conf.py`); unified YAML ↔ SQLite store (`services/inventory_store.py`); async SSE containerized build jobs (`services/build_jobs.py`); 11 native ES modules + 4 CSS partials; 37-test automated suite & consolidated `pyproject.toml`.
 - **Phase 2 (`fs-dev` Fleet & Multi-Device):** Dynamic USB passthrough on `fs-dev`; PostgreSQL + Redis (`cyberdeck_schema.sql`); unified device/firmware registry; first-class T-Deck Plus / Heltec / Lumari Watch / Flipper workflows; L11 `ota/` staging & MeshCore upstream tracking (MC1–MC7).
 - **Phase 3 (Workspace AI v2 & Voice):** Async `vision-service` multi-client hub; inventory visual matching & persisted procedures; optional custom lab-tool YOLO model; `voice-service` (`"Computer"` wake word → Whisper → Piper); desk projection calibration (L17 Phase 2).
 - **Phase 4 (PCB & 3D Design Stack, §17):** Part dimensions in catalog + `design_context/` AI integration; Three.js 3D preview; OpenSCAD/CadQuery STL/STEP/3MF & KiCad Gerber/netlist exports; maker-site sync.

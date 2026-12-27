@@ -14,15 +14,15 @@
 
 ## 2. Current Phase
 
-**Completed:** **Phase 0 — Stabilization, Security & Hygiene** (2026-12-27)  
-**Active / Next:** **Phase 1 — Modular Architecture, Persistence & Testing**
+**Completed:** **Phase 1 — Modular Architecture, Persistence & Testing** (2026-12-27)  
+**Active / Next:** **Phase 2 — Production `fs-dev` Fleet & Multi-Device Core**
 
 **Next actions (in order):**
 
-1. **Task 1.1:** Decompose `inventory/app/app.py` into Flask Blueprints with an application factory (`create_app()`) and request-scoped DB lifecycle.
-2. **Task 1.2:** Run the Flask app under Gunicorn/WSGI in `inventory/app/Dockerfile` for production stability on `fs-dev`.
-3. **Task 1.3:** Resolve YAML ↔ SQLite split-brain writes via a unified inventory store.
-4. **Tasks 1.4–1.6:** Stream containerized builds via SSE, modularize `app.js`, expand `pytest` coverage, and consolidate `pyproject*.toml`.
+1. **Task 2.1:** Dynamic USB passthrough on `fs-dev` (udev symlinks / compose override generator) + `dfu-util`/`openocd`.
+2. **Task 2.2:** Add PostgreSQL + Redis to `docker/cyber-lab-compose.yml` implementing `scripts/schema/cyberdeck_schema.sql`.
+3. **Task 2.3:** Unify `devices/`, `registry/`, `device_catalog.json`, `FLASH_DEVICES`, and `BUILD_CONFIG` into one validated schema.
+4. **Tasks 2.4–2.5:** Multi-device build/flash/inspect UI (T-Deck Plus, Heltec, Lumari Watch, Flipper), `ota/` staging (L11), and MeshCore upstream tracking (MC1–MC7).
 
 ---
 
@@ -32,8 +32,8 @@
 |-------|-------|--------|
 | **Foundations (P0–P3)** | Repo hygiene, T-Beam 1W MeshCore + Meshtastic (M11), orchestrator, CI, PWA, Cyberdeck CLI, `fs-dev` stack, Workspace AI MVP | ✅ Done |
 | **Phase 0 (2026-12-27)** | Remote rename (`cyber-lab`), overlay extraction, `node_modules` cleanup, deploy/Docker/build/flash fixes, LAN security hardening, baseline `tests/` | ✅ Done |
-| **Phase 1** | Modular Blueprints/JS, Gunicorn WSGI, YAML ↔ SQLite sync, SSE container builds, expanded test suite | ⬜ Next |
-| **Phase 2** | `fs-dev` dynamic USB, PostgreSQL + Redis (`cyberdeck_schema.sql`), unified registry, multi-device expansion, `ota/` staging | ⬜ Planned |
+| **Phase 1 (2026-12-27)** | Modular Blueprints/services, Gunicorn WSGI, YAML ↔ SQLite store, SSE container build jobs, ES module JS/CSS, expanded `tests/`, unified `pyproject.toml` | ✅ Done |
+| **Phase 2** | `fs-dev` dynamic USB, PostgreSQL + Redis (`cyberdeck_schema.sql`), unified registry, multi-device expansion, `ota/` staging | ⬜ Next |
 | **Phase 3** | Async `vision-service` hub, inventory matching, custom YOLO model, `voice-service`, projection mapping | ⬜ Planned |
 | **Phase 4** | PCB & 3D Design Stack (dimensions, Three.js preview, STL/STEP/Gerber export, maker-site sync) | ⬜ Planned |
 | **Phase 5** | EDU Teacher module, `rust-embedded-lab` / `rf-lab`, native iOS/watchOS companion | ⬜ Planned |
@@ -73,4 +73,4 @@
 
 ## 7. Last Updated
 
-- **2026-12-27:** Phase 0 Stabilization, Security & Hygiene complete; repo aligned to `athompson36/cyber-lab`; advancing to Phase 1.
+- **2026-12-27:** Phase 0 & Phase 1 complete (security hardening, Blueprints/services decomposition, Gunicorn WSGI, YAML ↔ SQLite sync, SSE build jobs, ES modules, expanded tests); advancing to Phase 2.

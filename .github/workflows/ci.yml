@@ -44,8 +44,26 @@ jobs:
           cache: "npm"
           cache-dependency-path: mcp-server/package-lock.json
 
-      - name: Install, type-check, and build MCP server
+      - name: Install, type-check, and build MCP server + verify frontend ES modules
         run: |
           npm ci
           npx tsc --noEmit
           npm run build
+          node -e '
+            const fs = require("fs");
+            const path = require("path");
+            const ts = require("typescript");
+            const root = path.resolve("..", "inventory", "app", "static", "js");
+            const files = [
+              path.join(root, "app.js"),
+              ...fs.readdirSync(path.join(root, "modules")).map(f => path.join(root, "modules", f))
+            ];
+            for (const f of files) {
+              const sf = ts.createSourceFile(f, fs.readFileSync(f, "utf8"), ts.ScriptTarget.ES2022, true, ts.ScriptKind.JS);
+              if ((sf.parseDiagnostics || []).length) {
+                console.error("Parse error in", f, sf.parseDiagnostics);
+                process.exit(1);
+              }
+            }
+            console.log("Verified", files.length, "frontend ES modules.");
+          '

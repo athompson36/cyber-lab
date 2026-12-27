@@ -8,7 +8,24 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Lab uses calen
 
 ## [Unreleased]
 
-- Future Phase 1–5 roadmap milestones tracked in `DEVELOPMENT_PLAN.md`.
+- Future Phase 2–5 roadmap milestones tracked in `DEVELOPMENT_PLAN.md`.
+
+---
+
+## 2026-12-27 — Phase 1 Modular Architecture, Persistence & Testing
+
+### Added
+
+- **Modular Flask backend:** Replaced monolithic 2,726-LOC `app.py` with a 69-LOC `create_app()` application factory, 10 domain Blueprints under `inventory/app/routes/`, and 6 shared services under `inventory/app/services/` (`db`, `inventory_store`, `ai_client`, `docker_ops`, `workspace_state`, `build_jobs`).
+- **Production WSGI:** Added `gunicorn>=22.0` and `inventory/app/gunicorn.conf.py` (1 worker, 8 `gthread` threads to preserve in-process webcam/serial/job locks) and switched `inventory/app/Dockerfile` to Gunicorn.
+- **Unified YAML ↔ SQLite store:** Added `inventory/app/services/inventory_store.py` and `POST /api/inventory/sync` so `PUT /api/items/<id>` syncs edits (including category moves) back to `inventory/items/*.yaml`, and device/BOM additions immediately upsert into SQLite.
+- **Async SSE build jobs:** Added `services/build_jobs.py` and `/api/flash/build/start`, `/api/flash/build/jobs`, `/api/flash/build/jobs/<job_id>`, `/api/flash/build/jobs/<job_id>/stream` with real-time build log streaming wired into the Flash UI.
+- **Modular frontend:** Split `static/js/app.js` into 11 native ES modules under `static/js/modules/` (`type="module"`) and split `static/css/style.css` into 4 partials under `static/css/partials/`; bumped PWA cache in `sw.js` to `lab-v2`.
+- **Expanded automated tests:** Added `test_inventory_store_and_routes.py`, `test_build_jobs_and_flash.py`, `test_cyberdeck_cli.py`, and `test_devices_and_wizards.py` alongside `test_phase0_security_and_fixes.py`.
+
+### Changed
+
+- **Packaging:** Consolidated Python dependencies, optional extras (`web`, `vision`, `e2e`, `dev`), and pytest/ruff settings into root `pyproject.toml`; removed duplicate `pyproject.cyberdeck.toml`.
 
 ---
 

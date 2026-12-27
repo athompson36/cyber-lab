@@ -66,20 +66,24 @@ cyber-lab/                         # repo: athompson36/cyber-lab
 │   ├── items/                 # YAML per category (sbcs, controllers, sensors, accessories, components)
 │   ├── scripts/
 │   │   └── build_db.py        # YAML → SQLite (inventory.db)
-│   └── app/                   # Flask web app
-│       ├── app.py             # Routes, Docker/status, flash, projects, AI, setup chat, Workspace stream/chat/procedure
-│       ├── config.py          # REPO_ROOT, DB path, path_settings, AI settings, FLASH_DEVICES
-│       ├── vision_ops.py      # Workspace: YOLOv8-seg detection (masks/contours), overlay (draw_overlay); fallback to box-only
+│   └── app/                   # Flask web app (Gunicorn WSGI in production)
+│       ├── app.py             # Slim create_app() factory + optional API token middleware
+│       ├── gunicorn.conf.py   # Production WSGI config (1 worker, 8 gthread threads for hardware lock coherence)
+│       ├── config.py          # REPO_ROOT, DB path, path_settings, AI settings, FLASH_DEVICES, BUILD_CONFIG
+│       ├── routes/            # 10 domain Flask Blueprints (inventory, settings, docker, workspace, devices, config_wizard, maps, debug, flash, projects)
+│       ├── services/          # Shared backend services (db, inventory_store, ai_client, docker_ops, workspace_state, build_jobs)
+│       ├── vision_ops.py      # Workspace: YOLOv8-seg detection (masks/contours), overlay, workmat rectification
 │       ├── flash_ops.py       # Backup, restore, flash; list_serial_ports, get_flash_devices
-│       ├── project_ops.py     # Proposals (list, load, save), BOM check, CSV/md export
+│       ├── project_ops.py     # Proposals (list, load, save, delete), BOM check, CSV/md export
 │       ├── map_ops.py         # Map regions, tile estimate
 │       ├── device_ops.py      # Add device wizard: catalog, scaffold devices/ + registry
+│       ├── datasheet_ops.py   # PDF extraction, AI analysis, design_context/<id>.md generation
 │       ├── device_catalog.json # Device catalog (LilyGo, Heltec, RPi, Pine64, Arduino, Teensy)
 │       ├── updates.py         # GitHub firmware update check
 │       ├── requirements.txt
 │       ├── Dockerfile
 │       ├── docker-compose.yml
-│       ├── static/            # JS, CSS
+│       ├── static/            # js/app.js + js/modules/*.js (ES modules), css/style.css + css/partials/*.css, manifest.json, sw.js
 │       └── templates/         # index.html, base.html
 │
 ├── mcp-server/                # MCP server (Cursor)
@@ -193,3 +197,4 @@ Deploy after app/MCP code changes: `./scripts/deploy-cyber-lab-to-fs-dev.sh` (bu
 - **2026-02-25:** Workspace AI overlay and object detection: YOLOv8 (`ultralytics`), `vision_ops.py` (run_detection, draw_overlay), stream with `?overlay=1`, chat panel and `POST /api/workspace/chat`, procedure steps and `GET/POST /api/workspace/procedure`, `GET /api/workspace/detections`. See `docs/plans/2026-02-25-workspace-ai-overlay-object-detection-design.md`.
 - **2026-02-26:** Workspace detection: YOLOv8-seg (masks/contours) for irregular shapes; fallback to box-only; filter by contour area; overlay draws contours when present. See `docs/plans/2026-02-26-workspace-segmentation-masks-design.md`.
 - **2026-12-27:** Phase 0 Stabilization, Security & Hygiene: remote aligned to `athompson36/cyber-lab`, `AGENTS.md` added, MeshCore/Meshtastic submodule changes moved to tracked overlays (`devices/t_beam_1w/firmware/meshcore/overlays/`, `meshtastic/repo/patches/002-tbeam1w-variant-guard.patch`), `mcp-server/node_modules/` untracked, `datasheet_ops.py` added to `inventory/app/Dockerfile`, `deploy-cyber-lab-to-fs-dev.sh` preserves runtime state, LAN security hardened (`CYBER_LAB_API_TOKEN`, SSRF/path traversal/Docker allowlist/API key guard), `.github/workflows/ci.yml` and `tests/` baseline added.
+- **2026-12-27:** Phase 1 Modular Architecture, Persistence & Testing: `app.py` split into `create_app()` + 10 Blueprints (`routes/`) + 6 `services/` modules; Gunicorn WSGI (`gunicorn.conf.py`, `Dockerfile`, `requirements.txt`); unified YAML ↔ SQLite store (`services/inventory_store.py`); async SSE build jobs (`services/build_jobs.py` + `/api/flash/build/start` & `/stream`); frontend modularized into 11 native ES modules (`static/js/modules/*.js`) + 4 CSS partials (`static/css/partials/*.css`, `sw.js` `lab-v2`); expanded 37-test `tests/` suite; consolidated root `pyproject.toml` (removed duplicate `pyproject.cyberdeck.toml`).

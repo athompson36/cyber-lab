@@ -7,7 +7,7 @@
 ## 1. Entry & layout
 
 - **Single-page app:** [inventory/app/templates/index.html](../inventory/app/templates/index.html) (extends base.html). Main content: nav tabs + tab panels. Session storage key `inventory-app-tab` remembers last tab.
-- **Scripts:** [inventory/app/static/js/app.js](../inventory/app/static/js/app.js). **Styles:** [inventory/app/static/css/style.css](../inventory/app/static/css/style.css).
+- **Scripts:** [inventory/app/static/js/app.js](../inventory/app/static/js/app.js) (`<script type="module">`) bootstrapping 11 native ES modules under `inventory/app/static/js/modules/` (`utils`, `inventory`, `settings`, `docker`, `workspace`, `flash`, `device_config`, `debug`, `projects`, `setup_help`, `add_device`). **Styles:** [inventory/app/static/css/style.css](../inventory/app/static/css/style.css) importing 4 partials under `static/css/partials/` (`base`, `panels`, `wizards`, `previews`).
 
 ---
 

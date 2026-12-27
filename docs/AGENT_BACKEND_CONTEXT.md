@@ -6,8 +6,10 @@
 
 ## 1. Overview
 
-- **App:** [inventory/app/app.py](../inventory/app/app.py). Run from **repo root:** `python inventory/app/app.py`. Port 5000.
-- **Config:** [inventory/app/config.py](../inventory/app/config.py) — REPO_ROOT, DB path, path_settings, AI settings, FLASH_DEVICES, PROJECT_PROPOSALS_DIR, BUILD_CONFIG.
+- **App:** [inventory/app/app.py](../inventory/app/app.py) (`create_app()` factory). Run locally from **repo root:** `python inventory/app/app.py` (port **5050**), or in production via `gunicorn -c inventory/app/gunicorn.conf.py app:app`.
+- **Blueprints (`inventory/app/routes/`):** `inventory`, `settings`, `docker`, `workspace`, `devices`, `config_wizard`, `maps`, `debug`, `flash`, `projects`.
+- **Services (`inventory/app/services/`):** `db` (request-scoped SQLite via `g` + `teardown_appcontext`), `inventory_store` (bidirectional YAML ↔ SQLite sync), `ai_client`, `docker_ops` (allowlisted lab containers), `workspace_state` (camera + async Vision labeling), `build_jobs` (async SSE container builds).
+- **Config:** [inventory/app/config.py](../inventory/app/config.py) — REPO_ROOT, DB path, path_settings, AI settings, FLASH_DEVICES, PROJECT_PROPOSALS_DIR, BUILD_CONFIG, optional `CYBER_LAB_API_TOKEN`.
 - **REPO_ROOT:** From env `REPO_ROOT` or parent of `inventory/app`. Used for DB path, artifacts, docs, scripts.
 
 ---
@@ -124,7 +126,7 @@
 
 ## 4. Acceptable patterns
 
-- **DB access:** Use `get_db()`; close or reuse per request. Read-only for catalog; no direct INSERT/UPDATE/DELETE for items in app (catalog is YAML + build_db).
+- **DB access:** Use `services.db.get_db()` (auto-closed via `teardown_appcontext`; use `standalone_db()` inside SSE streaming generators). Mutations to catalog items go through `services/inventory_store.py` so YAML and SQLite stay in sync.
 - **Errors:** Return JSON with error key and appropriate HTTP status (400, 404, 503). Docker endpoints degrade to 503 when Docker is unavailable.
 - **IDs:** Container IDs and proposal IDs sanitized (alphanumeric, hyphen, underscore) where used in subprocess or paths.
 - **Streaming:** SSE for /api/ai/query/stream, /api/projects/ai/stream; use stream_with_context and Cache-Control: no-cache.
