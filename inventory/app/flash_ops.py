@@ -101,8 +101,85 @@ def list_serial_ports():
 
 
 def get_flash_devices():
-    """Return list of device dicts for API: { id, chip, flash_size, description }."""
-    return [{"id": did, **dict(d)} for did, d in FLASH_DEVICES.items()]
+    """Return list of flashable devices merged from registry/devices/*.json and config.FLASH_DEVICES."""
+    try:
+        from services.registry_service import get_unified_flash_devices
+        devices = get_unified_flash_devices()
+    except Exception:
+        devices = FLASH_DEVICES
+    return [{"id": did, **dict(d)} for did, d in devices.items()]
+
+
+def _get_flash_device_cfg(device_id: str) -> dict | None:
+    try:
+        from services.registry_service import get_unified_flash_devices
+        return get_unified_flash_devices().get(device_id)
+    except Exception:
+        return FLASH_DEVICES.get(device_id)
+
+
+def inspect_connected_device(port: str, timeout: int = 12) -> dict:
+    """
+    Run esptool chip-id and flash-id on a connected serial port.
+    Returns structured hardware info for the Hardware Inspector UI and fleet snapshots.
+    """
+    result = {
+        "ok": False,
+        "port": port,
+        "chip": None,
+        "chip_raw": "",
+        "crystal": "",
+        "features": "",
+        "mac": "",
+        "flash_size": "",
+        "flash_manufacturer": "",
+        "flash_device": "",
+        "suggested_device_ids": [],
+        "raw_output": "",
+        "error": None,
+    }
+    if not port or not port.strip():
+        result["error"] = "Port required"
+        return result
+
+    ok_chip, out_chip = _esptool("--port", port, "chip-id", timeout=timeout)
+    ok_flash, out_flash = _esptool("--port", port, "flash-id", timeout=timeout)
+    combined = ((out_chip or "") + "\n" + (out_flash or "")).strip()
+    result["raw_output"] = combined[:4000]
+
+    chip = _chip_from_esptool_output(combined)
+    result["chip"] = chip
+
+    for line in combined.splitlines():
+        ln = line.strip()
+        if "Chip is " in ln and not result["chip_raw"]:
+            result["chip_raw"] = ln.split("Chip is ", 1)[1].strip()
+        elif "Crystal is " in ln and not result["crystal"]:
+            result["crystal"] = ln.split("Crystal is ", 1)[1].strip()
+        elif "Features:" in ln and not result["features"]:
+            result["features"] = ln.split("Features:", 1)[1].strip()
+        elif "MAC:" in ln and not result["mac"]:
+            m = re.search(r"([0-9a-f]{2}(?::[0-9a-f]{2}){5})", ln, re.IGNORECASE)
+            if m:
+                result["mac"] = m.group(1).lower()
+        elif "Detected flash size:" in ln and not result["flash_size"]:
+            result["flash_size"] = ln.split("Detected flash size:", 1)[1].strip()
+        elif "Manufacturer:" in ln and not result["flash_manufacturer"]:
+            result["flash_manufacturer"] = ln.split("Manufacturer:", 1)[1].strip()
+        elif "Device:" in ln and not result["flash_device"]:
+            result["flash_device"] = ln.split("Device:", 1)[1].strip()
+
+    if chip:
+        all_devs = get_flash_devices()
+        result["suggested_device_ids"] = [
+            d["id"] for d in all_devs if (d.get("chip") or "").lower() == chip.lower()
+        ]
+        result["ok"] = True
+    else:
+        result["ok"] = bool(ok_chip or ok_flash)
+        if not result["ok"]:
+            result["error"] = combined[:240] or "No response from esptool"
+    return result
 
 
 def _chip_from_esptool_output(text):
@@ -270,7 +347,7 @@ def backup_flash(port: str, device_id: str, backup_type: str = "full", name: str
     name: optional custom filename (saved under BACKUPS_DIR); must be safe (alphanumeric, dash, underscore).
     Returns (success, path_or_error, size_bytes).
     """
-    dev = FLASH_DEVICES.get(device_id)
+    dev = _get_flash_device_cfg(device_id)
     if not dev:
         return False, f"Unknown device: {device_id}", 0
     if dev.get("flash_method") == "uf2":
@@ -396,7 +473,7 @@ def _write_flash_args(dev: dict, bin_path: str = ""):
 
 def restore_flash(port: str, device_id: str, bin_path: str):
     """Write bin_path to flash at 0x0. Returns (success, message)."""
-    dev = FLASH_DEVICES.get(device_id)
+    dev = _get_flash_device_cfg(device_id)
     if not dev:
         return False, f"Unknown device: {device_id}"
     if dev.get("flash_method") == "uf2":
@@ -416,7 +493,7 @@ def restore_flash(port: str, device_id: str, bin_path: str):
 
 def flash_firmware(port: str, device_id: str, bin_path: str, addr: str = "0x0"):
     """Write firmware.bin to flash at addr. Returns (success, message)."""
-    dev = FLASH_DEVICES.get(device_id)
+    dev = _get_flash_device_cfg(device_id)
     if not dev:
         return False, f"Unknown device: {device_id}"
     if dev.get("flash_method") == "uf2":

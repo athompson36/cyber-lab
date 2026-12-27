@@ -1,0 +1,20 @@
+{
+  "id": "pine_time",
+  "name": "PineTime Smartwatch",
+  "mcu": "nRF52832 (ARM Cortex-M4F)",
+  "radios": ["BLE 5.0"],
+  "display": "1.3\" IPS TFT 240x240 capacitive touch",
+  "battery": "180mAh internal LiPo, pogo charger",
+  "storage": "512KB internal + 4MB SPI NOR flash",
+  "flash_methods": ["ble_ota", "swd_openocd"],
+  "compatible_firmware": ["infinitime", "wasp_os", "rust_embassy"],
+  "capability": {
+    "chip": "nrf52832",
+    "flash_size": "512KB",
+    "rf_bands": ["2.4GHz"],
+    "can_support": false,
+    "sd_support": false,
+    "launcher_compatible": false,
+    "secure_element": false
+  }
+}

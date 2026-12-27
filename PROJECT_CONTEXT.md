@@ -14,15 +14,15 @@
 
 ## 2. Current Phase
 
-**Completed:** **Phase 1 — Modular Architecture, Persistence & Testing** (2026-12-27)  
-**Active / Next:** **Phase 2 — Production `fs-dev` Fleet & Multi-Device Core**
+**Completed:** **Phase 2 — Production `fs-dev` Fleet & Multi-Device Core** (2026-12-27)  
+**Active / Next:** **Phase 3 — Workspace AI v2, Voice Copilot & Projection**
 
 **Next actions (in order):**
 
-1. **Task 2.1:** Dynamic USB passthrough on `fs-dev` (udev symlinks / compose override generator) + `dfu-util`/`openocd`.
-2. **Task 2.2:** Add PostgreSQL + Redis to `docker/cyber-lab-compose.yml` implementing `scripts/schema/cyberdeck_schema.sql`.
-3. **Task 2.3:** Unify `devices/`, `registry/`, `device_catalog.json`, `FLASH_DEVICES`, and `BUILD_CONFIG` into one validated schema.
-4. **Tasks 2.4–2.5:** Multi-device build/flash/inspect UI (T-Deck Plus, Heltec, Lumari Watch, Flipper), `ota/` staging (L11), and MeshCore upstream tracking (MC1–MC7).
+1. **Task 3.1:** Dedicated async `vision-service` frame broadcaster + pre-baked `yolov8n-seg.pt` + camera rotation settings.
+2. **Task 3.2:** Visual inventory matching, clickable overlay hotspots, and persisted step-by-step procedures.
+3. **Task 3.3:** Optional custom-trained local YOLOv8-seg model for bench tools and boards.
+4. **Tasks 3.4–3.5:** `voice-service` (`"Computer"` wake word → Whisper STT → intent router → Piper TTS over Redis) + camera-to-projector homography calibration & `/projection` mode (L17 Phase 2).
 
 ---
 
@@ -33,8 +33,8 @@
 | **Foundations (P0–P3)** | Repo hygiene, T-Beam 1W MeshCore + Meshtastic (M11), orchestrator, CI, PWA, Cyberdeck CLI, `fs-dev` stack, Workspace AI MVP | ✅ Done |
 | **Phase 0 (2026-12-27)** | Remote rename (`cyber-lab`), overlay extraction, `node_modules` cleanup, deploy/Docker/build/flash fixes, LAN security hardening, baseline `tests/` | ✅ Done |
 | **Phase 1 (2026-12-27)** | Modular Blueprints/services, Gunicorn WSGI, YAML ↔ SQLite store, SSE container build jobs, ES module JS/CSS, expanded `tests/`, unified `pyproject.toml` | ✅ Done |
-| **Phase 2** | `fs-dev` dynamic USB, PostgreSQL + Redis (`cyberdeck_schema.sql`), unified registry, multi-device expansion, `ota/` staging | ⬜ Next |
-| **Phase 3** | Async `vision-service` hub, inventory matching, custom YOLO model, `voice-service`, projection mapping | ⬜ Planned |
+| **Phase 2 (2026-12-27)** | `fs-dev` dynamic USB & udev, `dfu-util`/`openocd`, PostgreSQL 16 + Redis 7 + dual-backend `fleet_store`, unified 20-device registry, Hardware Inspector + flash audit trail, `ota/` staging (L11), MeshCore upstream checker (MC1–MC7) | ✅ Done |
+| **Phase 3** | Async `vision-service` hub, inventory matching, custom YOLO model, `voice-service`, projection mapping | ⬜ Next |
 | **Phase 4** | PCB & 3D Design Stack (dimensions, Three.js preview, STL/STEP/Gerber export, maker-site sync) | ⬜ Planned |
 | **Phase 5** | EDU Teacher module, `rust-embedded-lab` / `rf-lab`, native iOS/watchOS companion | ⬜ Planned |
 
@@ -73,4 +73,4 @@
 
 ## 7. Last Updated
 
-- **2026-12-27:** Phase 0 & Phase 1 complete (security hardening, Blueprints/services decomposition, Gunicorn WSGI, YAML ↔ SQLite sync, SSE build jobs, ES modules, expanded tests); advancing to Phase 2.
+- **2026-12-27:** Phase 0, Phase 1, and Phase 2 complete (`fs-dev` dynamic USB, Postgres/Redis fleet store, unified 20-device registry, Hardware Inspector + audit trail, OTA channels + upstream tracker); advancing to Phase 3.

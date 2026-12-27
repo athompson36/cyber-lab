@@ -3,9 +3,9 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
-# Docker CLI + OpenCV runtime libs (headless cv2 can still need libGL in some builds)
+# Docker CLI + OpenCV runtime libs + USB hardware flash/debug tools (dfu-util, openocd)
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates curl gnupg libgl1 libglib2.0-0 libxcb1 \
+    ca-certificates curl gnupg libgl1 libglib2.0-0 libxcb1 dfu-util openocd usbutils \
     && install -m 0755 -d /etc/apt/keyrings \
     && curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc \
     && chmod 644 /etc/apt/keyrings/docker.asc \

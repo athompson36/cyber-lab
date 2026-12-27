@@ -231,6 +231,18 @@ def start_build_job(
                     flashed = f_ok
                     if not f_ok:
                         flash_error = f_msg
+                    try:
+                        from services import fleet_store
+                        fleet_store.record_flash_event(
+                            device_id=target_dev,
+                            firmware_id=firmware_id,
+                            flash_method="async_build_and_flash",
+                            port=port,
+                            success=f_ok,
+                            message=f_msg or ("Flash complete" if f_ok else "Flash failed"),
+                        )
+                    except Exception:
+                        pass
                     job.append_log("Flash complete." if f_ok else f"Flash failed: {f_msg}")
 
             job.finish(

@@ -11,9 +11,40 @@ from flask import Blueprint, Response, jsonify, request, send_file, stream_with_
 import config as config_module
 from debug_ops import serial_is_active, serial_stop
 import flash_ops
-from services import build_jobs
+from services import build_jobs, fleet_store
 
 bp = Blueprint("flash", __name__)
+
+
+def _infer_firmware_id(path_arg: str) -> str | None:
+    """Infer firmware_id (meshcore, meshtastic, launcher, etc.) from artifact path."""
+    low = (path_arg or "").lower()
+    for fw in ("meshcore", "meshtastic", "launcher", "lumari_watch", "bruce"):
+        if f"/{fw}/" in low or low.startswith(f"{fw}/") or fw in os.path.basename(low):
+            return fw
+    return None
+
+
+def _safe_record_flash(
+    *,
+    device_id: str,
+    firmware_id: str | None = None,
+    flash_method: str = "usb_direct",
+    port: str = "",
+    success: bool = True,
+    message: str = "",
+) -> None:
+    try:
+        fleet_store.record_flash_event(
+            device_id=device_id,
+            firmware_id=firmware_id,
+            flash_method=flash_method,
+            port=port,
+            success=success,
+            message=message,
+        )
+    except Exception:
+        pass
 
 
 def _flash_error_message(raw: str) -> str:
@@ -175,6 +206,14 @@ def api_flash_build():
             if not os.path.isfile(abs_path):
                 return jsonify({"success": True, "path": path_or_err, "error": "Built but flash file not found"}), 500
             flashed_ok, flash_msg = flash_ops.flash_firmware(params["port"], params["flash_device_id"], abs_path)
+            _safe_record_flash(
+                device_id=params["flash_device_id"],
+                firmware_id=params["firmware_id"],
+                flash_method="build_and_flash",
+                port=params["port"],
+                success=flashed_ok,
+                message=flash_msg or ("Flash complete" if flashed_ok else "Flash failed"),
+            )
             if not flashed_ok:
                 return jsonify({"success": True, "path": path_or_err, "flashed": False, "flash_error": flash_msg})
             return jsonify({"success": True, "path": path_or_err, "flashed": True})
@@ -274,9 +313,25 @@ def api_flash_backup():
             time.sleep(1.0)
             ok, path_or_err, _ = flash_ops.backup_flash(alt, device_id, backup_type, name=backup_name)
     if not ok:
+        _safe_record_flash(
+            device_id=device_id,
+            firmware_id=None,
+            flash_method=f"backup_{backup_type}",
+            port=port,
+            success=False,
+            message=_flash_error_message(path_or_err),
+        )
         return jsonify({"error": _flash_error_message(path_or_err)}), 500
     if not os.path.isfile(path_or_err):
         return jsonify({"error": "Backup file not created"}), 500
+    _safe_record_flash(
+        device_id=device_id,
+        firmware_id=None,
+        flash_method=f"backup_{backup_type}",
+        port=port,
+        success=True,
+        message=os.path.basename(path_or_err),
+    )
     return send_file(
         path_or_err,
         as_attachment=True,
@@ -323,6 +378,14 @@ def api_flash_restore():
                 _release_port(alt)
                 time.sleep(1.0)
                 ok, msg = flash_ops.restore_flash(alt, device_id, bin_path)
+        _safe_record_flash(
+            device_id=device_id,
+            firmware_id=_infer_firmware_id(path_arg),
+            flash_method="restore",
+            port=port,
+            success=bool(ok),
+            message=(msg or "Restore complete") if ok else _flash_error_message(msg),
+        )
         if ok:
             return jsonify({"success": True, "message": msg or "Restore complete"})
         return jsonify({"success": False, "error": _flash_error_message(msg)}), 500
@@ -372,6 +435,14 @@ def api_flash_flash():
                 _release_port(alt)
                 time.sleep(1.0)
                 ok, msg = flash_ops.flash_firmware(alt, device_id, bin_path, addr)
+        _safe_record_flash(
+            device_id=device_id,
+            firmware_id=_infer_firmware_id(path_arg),
+            flash_method=f"usb_direct@{addr}",
+            port=port,
+            success=bool(ok),
+            message=(msg or "Flash complete") if ok else _flash_error_message(msg),
+        )
         if ok:
             return jsonify({"success": True, "message": msg or "Flash complete"})
         return jsonify({"success": False, "error": _flash_error_message(msg)}), 500

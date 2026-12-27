@@ -7,8 +7,8 @@
 ## 1. Overview
 
 - **App:** [inventory/app/app.py](../inventory/app/app.py) (`create_app()` factory). Run locally from **repo root:** `python inventory/app/app.py` (port **5050**), or in production via `gunicorn -c inventory/app/gunicorn.conf.py app:app`.
-- **Blueprints (`inventory/app/routes/`):** `inventory`, `settings`, `docker`, `workspace`, `devices`, `config_wizard`, `maps`, `debug`, `flash`, `projects`.
-- **Services (`inventory/app/services/`):** `db` (request-scoped SQLite via `g` + `teardown_appcontext`), `inventory_store` (bidirectional YAML ↔ SQLite sync), `ai_client`, `docker_ops` (allowlisted lab containers), `workspace_state` (camera + async Vision labeling), `build_jobs` (async SSE container builds).
+- **Blueprints (`inventory/app/routes/`):** `inventory`, `settings`, `docker`, `workspace`, `devices`, `config_wizard`, `maps`, `debug`, `flash`, `fleet`, `ota`, `projects`.
+- **Services (`inventory/app/services/`):** `db` (request-scoped SQLite via `g` + `teardown_appcontext`), `inventory_store` (bidirectional YAML ↔ SQLite sync), `fleet_store` (PostgreSQL 16 / SQLite dual-backend lifecycle store + Redis check), `registry_service` (validated unified device/firmware/RF loader), `ota_service` (beta/stable channels, SHA-256 manifests, promote & rollback), `ai_client`, `docker_ops` (allowlisted lab containers), `workspace_state` (camera + async Vision labeling), `build_jobs` (async SSE container builds).
 - **Config:** [inventory/app/config.py](../inventory/app/config.py) — REPO_ROOT, DB path, path_settings, AI settings, FLASH_DEVICES, PROJECT_PROPOSALS_DIR, BUILD_CONFIG, optional `CYBER_LAB_API_TOKEN`.
 - **REPO_ROOT:** From env `REPO_ROOT` or parent of `inventory/app`. Used for DB path, artifacts, docs, scripts.
 
@@ -112,6 +112,32 @@
 | Method | Path | Description |
 |--------|------|-------------|
 | GET    | /api/updates | GitHub latest releases for firmware (Meshtastic, MeshCore, etc.). |
+
+### Fleet, Registry & Hardware Inspector (`routes/fleet.py`)
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET    | /api/registry/devices | All 20 validated devices from `registry/devices/*.json`. |
+| GET    | /api/registry/devices/<device_id> | Single registry device definition. |
+| GET    | /api/registry/firmware | All validated firmware targets from `registry/firmware/*.json`. |
+| GET    | /api/registry/rf-presets | Regional RF compliance presets. |
+| GET    | /api/registry/validate | Cross-check `registry/` vs `devices/*/` contract. |
+| GET    | /api/fleet/status | Fleet DB backend (`postgres`/`sqlite`), table counts, and Redis connectivity. |
+| POST   | /api/fleet/sync-registry | Upsert `registry/` JSONs into Fleet DB. |
+| GET    | /api/fleet/flash-history | Audit trail of flash/restore/backup events (`?device_id=&limit=`). |
+| GET    | /api/fleet/snapshots | Saved hardware inspection snapshots (`?device_id=&limit=`). |
+| POST   | /api/fleet/inspect | Probe connected board (`esptool chip-id` + `flash-id`) and save snapshot. |
+| GET/POST | /api/fleet/map-builds | List or record offline map tile builds. |
+
+### OTA Channels & Upstream Tracker (`routes/ota.py`)
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET    | /api/ota/channels | Active `beta`/`stable` release manifests and history (`ota/channels.json`). |
+| POST   | /api/ota/stage | Stage `.bin` from `artifacts/` into `ota/<channel>/` with SHA-256 manifest. |
+| POST   | /api/ota/promote | Verify SHA-256 and promote release (e.g. `beta` → `stable`). |
+| POST   | /api/ota/rollback | Non-destructive rollback to previous verified version. |
+| GET    | /api/ota/upstream-status | Submodule commits, overlay patch apply checks, and MC1–MC7 status (`?offline=1`). |
 
 ---
 

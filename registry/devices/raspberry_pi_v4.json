@@ -1,0 +1,19 @@
+{
+  "id": "raspberry_pi_v4",
+  "name": "Raspberry Pi 4 Model B",
+  "mcu": "Broadcom BCM2711 (Quad Cortex-A72)",
+  "radios": ["WiFi 802.11ac", "Bluetooth 5.0"],
+  "display": "Dual micro-HDMI / DSI",
+  "battery": "5V 3A USB-C",
+  "storage": "microSD / USB boot",
+  "flash_methods": ["sd_image", "ssh_deploy"],
+  "compatible_firmware": ["raspberry_pi_os", "ubuntu_server"],
+  "capability": {
+    "chip": "bcm2711",
+    "rf_bands": ["2.4GHz", "5GHz"],
+    "can_support": true,
+    "sd_support": true,
+    "launcher_compatible": false,
+    "secure_element": false
+  }
+}

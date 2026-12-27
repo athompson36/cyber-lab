@@ -1,0 +1,30 @@
+# Cyber-Lab udev rules for fs-dev (Ubuntu / Debian Linux)
+# Install on fs-dev:
+#   sudo cp docker/udev/99-cyber-lab.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload-rules && sudo udevadm trigger
+#
+# Creates predictable /dev/cyberlab-* symlinks and grants dialout group access (0660)
+# so the cyber-lab-web container can access hot-plugged hardware cleanly.
+
+# Espressif ESP32-S3 / ESP32-C3 / ESP32-C6 built-in USB-Serial/JTAG (T-Beam 1W, T-Deck Plus, Lumari Watch)
+SUBSYSTEM=="tty", ATTRS{idVendor}=="303a", ATTRS{idProduct}=="1001", MODE="0660", GROUP="dialout", SYMLINK+="cyberlab-esp32-jtag-%n"
+
+# Silicon Labs CP210x USB-UART bridge (ESP32 DevKit, Heltec, LilyGO)
+SUBSYSTEM=="tty", ATTRS{idVendor}=="10c4", ATTRS{idProduct}=="ea60", MODE="0660", GROUP="dialout", SYMLINK+="cyberlab-cp210x-%n"
+
+# WCH CH340 / CH341 USB-UART bridge
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="7523", MODE="0660", GROUP="dialout", SYMLINK+="cyberlab-ch340-%n"
+
+# WCH CH9102 USB-UART bridge (newer LilyGO / Heltec boards)
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="55d4", MODE="0660", GROUP="dialout", SYMLINK+="cyberlab-ch9102-%n"
+
+# PJRC Teensy USB Serial
+SUBSYSTEM=="tty", ATTRS{idVendor}=="16c0", ATTRS{idProduct}=="0483", MODE="0660", GROUP="dialout", SYMLINK+="cyberlab-teensy-%n"
+
+# Flipper Zero USB CDC
+SUBSYSTEM=="tty", ATTRS{idVendor}=="0483", ATTRS{idProduct}=="5740", MODE="0660", GROUP="dialout", SYMLINK+="cyberlab-flipper-%n"
+
+# DFU / OpenOCD raw USB access (STM32 DFU, ESP32 USB-JTAG, Nordic nRF52)
+SUBSYSTEM=="usb", ATTR{idVendor}=="303a", MODE="0660", GROUP="dialout"
+SUBSYSTEM=="usb", ATTR{idVendor}=="0483", ATTR{idProduct}=="df11", MODE="0660", GROUP="dialout"
+SUBSYSTEM=="usb", ATTR{idVendor}=="239a", MODE="0660", GROUP="dialout"

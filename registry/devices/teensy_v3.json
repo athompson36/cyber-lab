@@ -1,0 +1,20 @@
+{
+  "id": "teensy_v3",
+  "name": "PJRC Teensy 3.2",
+  "mcu": "NXP MK20DX256 (ARM Cortex-M4 72 MHz)",
+  "radios": [],
+  "display": "External (SPI/I2C)",
+  "battery": "5V USB / 3.3V reg",
+  "storage": "256KB flash, 64KB RAM",
+  "flash_methods": ["teensy_loader_usb"],
+  "compatible_firmware": ["custom"],
+  "capability": {
+    "chip": "mk20dx256",
+    "flash_size": "256KB",
+    "rf_bands": [],
+    "can_support": true,
+    "sd_support": false,
+    "launcher_compatible": false,
+    "secure_element": false
+  }
+}

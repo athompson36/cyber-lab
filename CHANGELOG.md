@@ -8,7 +8,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Lab uses calen
 
 ## [Unreleased]
 
-- Future Phase 2–5 roadmap milestones tracked in `DEVELOPMENT_PLAN.md`.
+- Future Phase 3–5 roadmap milestones tracked in `DEVELOPMENT_PLAN.md`.
+
+---
+
+## 2026-12-27 — Phase 2 Production `fs-dev` Fleet & Multi-Device Core
+
+### Added
+
+- **Dynamic USB passthrough & flash tools (`fs-dev`):** Added `scripts/generate-fs-dev-override.sh` (auto-detects `/dev/video*`, `/dev/ttyUSB*`, `/dev/ttyACM*`, `/dev/cyberlab_*` with `video`/`dialout`/`plugdev` group GIDs), `docker/udev/99-cyber-lab.rules` + README, and `dfu-util`, `openocd`, `usbutils` in `inventory/app/Dockerfile`. Wired override generation into `scripts/deploy-cyber-lab-to-fs-dev.sh` (also preserving server-side `ota/` releases across deploys).
+- **PostgreSQL 16 + Redis 7 & Fleet Store:** Added `postgres:16-alpine` (bootstrapped with `scripts/schema/cyberdeck_schema.sql`) and `redis:7-alpine` with healthchecks and persistent volumes to `docker/cyber-lab-compose.yml`. Added dual-backend `inventory/app/services/fleet_store.py` (PostgreSQL when `DATABASE_URL=postgresql://...`, SQLite fallback `artifacts/cyberlab_fleet.db` locally) and `psycopg[binary]` + `redis` dependencies.
+- **Unified Device & Firmware Registry:** Completed all 20 device schemas under `registry/devices/*.json` and 5 firmware schemas under `registry/firmware/*.json` (`meshcore`, `meshtastic`, `launcher`, `lumari_watch`, `flipper_firmware`). Added `inventory/app/services/registry_service.py` (validation + unified `get_unified_flash_devices()` wired into `flash_ops.py`) and `/api/registry/{devices,firmware,rf-presets,validate}`.
+- **Hardware Inspector & Fleet Audit Trail:** Added `flash_ops.inspect_connected_device(port)` (`esptool chip-id` + `flash-id`), `routes/fleet.py` (`/api/fleet/{status,sync-registry,flash-history,snapshots,inspect,map-builds}`), automatic `flash_history` recording from `routes/flash.py` and `services/build_jobs.py`, and the Hardware Inspector / Fleet History / OTA UI block in the Debug tab (`sw.js` bumped to `lab-v3`).
+- **OTA Staging Channels (L11) & Upstream Tracker (MC1–MC7):** Added `ota/` (`channels.json`, `beta/`, `stable/`, `README.md`), `inventory/app/services/ota_service.py` + `routes/ota.py` (`/api/ota/{channels,stage,promote,rollback,upstream-status}` with SHA-256 verification and non-destructive rollback), and `scripts/check-meshcore-upstream.py` verifying submodule commits, overlay patch apply status, and MC1–MC7 roadmap items.
+- **Phase 2 tests:** Added `tests/test_phase2_fleet_registry_ota.py` covering USB override dry-run, registry validation, Fleet DB sync/inspect/flash history, OTA stage/promote/rollback/tamper detection, and offline upstream patch verification.
 
 ---
 

@@ -1,0 +1,19 @@
+{
+  "id": "pine64",
+  "name": "PINE A64 / PINE64+",
+  "mcu": "Allwinner A64 (Quad Cortex-A53)",
+  "radios": ["Optional WiFi/BT module"],
+  "display": "HDMI / DSI",
+  "battery": "5V DC / LiPo header",
+  "storage": "microSD",
+  "flash_methods": ["sd_image"],
+  "compatible_firmware": ["armbian", "linux"],
+  "capability": {
+    "chip": "allwinner_a64",
+    "rf_bands": [],
+    "can_support": false,
+    "sd_support": true,
+    "launcher_compatible": false,
+    "secure_element": false
+  }
+}

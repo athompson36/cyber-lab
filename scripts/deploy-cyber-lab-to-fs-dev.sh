@@ -31,13 +31,17 @@ rsync -az --delete \
   --exclude 'artifacts' \
   --exclude 'design_context' \
   --exclude 'inventory/inventory.db' \
+  --exclude 'ota/beta/*' \
+  --exclude 'ota/stable/*' \
+  --exclude 'ota/channels.json' \
   --exclude '.DS_Store' \
   "$REPO_ROOT/" "$SERVER:~/cyber-lab/"
 
-echo "Starting Cyber-Lab stack on server (canonical compose + fs-dev override)..."
+echo "Starting Cyber-Lab stack on server (canonical compose + auto-detected USB/webcam override)..."
 ssh "$SERVER" "cd ~/cyber-lab &&
   mkdir -p artifacts &&
   rm -f artifacts/path_settings.json &&
+  ./scripts/generate-fs-dev-override.sh &&
   docker compose -f inventory/app/docker-compose.yml down 2>/dev/null || true &&
   docker compose -f docker/cyber-lab-compose.yml -f docker/cyber-lab-fs-dev.override.yml down 2>/dev/null || true &&
   docker compose -f docker/cyber-lab-compose.yml -f docker/cyber-lab-fs-dev.override.yml up -d --build &&

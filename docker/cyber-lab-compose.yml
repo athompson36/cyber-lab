@@ -1,12 +1,43 @@
 # Canonical Cyber-Lab stack for fs-dev (192.168.4.100).
 # Run from repo root on fs-dev:
+#   ./scripts/generate-fs-dev-override.sh
 #   docker compose -f docker/cyber-lab-compose.yml -f docker/cyber-lab-fs-dev.override.yml up -d --build
 # Then open http://192.168.4.100:5050 (all hardware attached to fs-dev; flash and Workspace camera in container).
 #
-# Override: docker/cyber-lab-fs-dev.override.yml adds /dev/video0 and any /dev/ttyUSB* /dev/ttyACM*
-# present on the host so the app can use the webcam and flash devices.
+# Services (Master Plan A.3.2):
+#   - web      : Cyber-Lab Flask/Gunicorn API + UI (port 5050)
+#   - postgres : PostgreSQL 16 fleet/lifecycle/EDU database (internal network)
+#   - redis    : Redis 7 event/job bus (internal network)
 
 services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      - POSTGRES_DB=${POSTGRES_DB:-cyberlab}
+      - POSTGRES_USER=${POSTGRES_USER:-cyberlab}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-cyberlab_local_dev}
+    volumes:
+      - cyberlab_pgdata:/var/lib/postgresql/data
+      - ../scripts/schema/cyberdeck_schema.sql:/docker-entrypoint-initdb.d/01-cyberdeck-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-cyberlab} -d ${POSTGRES_DB:-cyberlab}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - cyberlab_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
   web:
     image: cyber-lab-web
     build:
@@ -14,14 +45,25 @@ services:
       dockerfile: Dockerfile
     ports:
       - "0.0.0.0:5050:5050"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
       - REPO_ROOT=/workspace
       - CYBER_LAB_HOST=fs-dev
       - PORT=5050
       - FLASK_DEBUG=0
+      - DATABASE_URL=${DATABASE_URL:-postgresql://cyberlab:cyberlab_local_dev@postgres:5432/cyberlab}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
       # Optional LAN auth: set CYBER_LAB_API_TOKEN to require Bearer / X-API-Key on mutating /api/* routes
       - CYBER_LAB_API_TOKEN=${CYBER_LAB_API_TOKEN:-}
     volumes:
       - ..:/workspace
       - /var/run/docker.sock:/var/run/docker.sock
     restart: unless-stopped
+
+volumes:
+  cyberlab_pgdata:
+  cyberlab_redisdata:

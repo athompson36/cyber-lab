@@ -1,0 +1,23 @@
+{
+  "id": "lumari_watch",
+  "name": "Lumari Watch (ESP-IDF / LVGL)",
+  "description": "Custom ESP-IDF v5 + LVGL smartwatch firmware for Waveshare ESP32-S3-Touch-AMOLED-2.06",
+  "upstream": {
+    "repo": "https://github.com/athompson36/cyber-lab",
+    "branch": "main",
+    "license": "MIT"
+  },
+  "toolchain": "idf",
+  "framework": "esp-idf",
+  "flash_method": "usb_direct",
+  "launcher_compatible": false,
+  "compatible_devices": ["lumari_watch"],
+  "variants": [
+    {
+      "env": "esp32s3",
+      "label": "Waveshare ESP32-S3-Touch-AMOLED-2.06",
+      "description": "ESP-IDF v5.2 build via esp-idf-lab container"
+    }
+  ],
+  "artifact_pattern": "artifacts/lumari_watch/lumari_watch/{date}/firmware.bin"
+}

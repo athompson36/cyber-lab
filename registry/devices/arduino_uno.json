@@ -1,0 +1,20 @@
+{
+  "id": "arduino_uno",
+  "name": "Arduino Uno R3",
+  "mcu": "ATmega328P",
+  "radios": [],
+  "display": "External (I2C/SPI)",
+  "battery": "External 5V USB / 7-12V barrel",
+  "storage": "32KB flash, 2KB SRAM, 1KB EEPROM",
+  "flash_methods": ["avrdude_usb"],
+  "compatible_firmware": ["custom"],
+  "capability": {
+    "chip": "atmega328p",
+    "flash_size": "32KB",
+    "rf_bands": [],
+    "can_support": false,
+    "sd_support": false,
+    "launcher_compatible": false,
+    "secure_element": false
+  }
+}

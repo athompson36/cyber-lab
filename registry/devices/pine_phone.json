@@ -1,0 +1,19 @@
+{
+  "id": "pine_phone",
+  "name": "PinePhone",
+  "mcu": "Allwinner A64 (Quad Cortex-A53)",
+  "radios": ["WiFi", "Bluetooth", "LTE Modem (Quectel EG25-G)"],
+  "display": "5.95\" IPS LCD 1440x720",
+  "battery": "3000mAh removable LiPo, USB-C",
+  "storage": "eMMC + microSD",
+  "flash_methods": ["sd_image", "jumpdrive_usb"],
+  "compatible_firmware": ["postmarketos", "mobian", "manjaro_arm"],
+  "capability": {
+    "chip": "allwinner_a64",
+    "rf_bands": [],
+    "can_support": false,
+    "sd_support": true,
+    "launcher_compatible": false,
+    "secure_element": false
+  }
+}

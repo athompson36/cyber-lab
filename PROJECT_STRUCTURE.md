@@ -55,8 +55,9 @@ cyber-lab/                         # repo: athompson36/cyber-lab
 ├── docker/                    # Lab build images and fs-dev stack
 │   ├── Dockerfile             # platformio-lab (ESP32, Arduino, Teensy, ARM)
 │   ├── Dockerfile.esp-idf-lab # esp-idf-lab (ESP-IDF v5, LVGL — Lumari Watch, custom ESP32)
-│   ├── cyber-lab-compose.yml # Canonical stack for fs-dev (web, /workspace, REPO_ROOT)
-│   ├── cyber-lab-fs-dev.override.yml # fs-dev device passthrough (video0; add ttyUSB/ttyACM as needed)
+│   ├── cyber-lab-compose.yml # Canonical stack for fs-dev (web + postgres:16 + redis:7, /workspace, REPO_ROOT)
+│   ├── cyber-lab-fs-dev.override.yml # Auto-generated fs-dev device passthrough (video*, ttyUSB*, ttyACM*, udev)
+│   ├── udev/                  # 99-cyber-lab.rules + README for stable USB serial symlinks on fs-dev
 │   ├── README.md, DEPENDENCIES.md
 │   └── TOOLS_AND_SDK.md
 │
@@ -70,8 +71,8 @@ cyber-lab/                         # repo: athompson36/cyber-lab
 │       ├── app.py             # Slim create_app() factory + optional API token middleware
 │       ├── gunicorn.conf.py   # Production WSGI config (1 worker, 8 gthread threads for hardware lock coherence)
 │       ├── config.py          # REPO_ROOT, DB path, path_settings, AI settings, FLASH_DEVICES, BUILD_CONFIG
-│       ├── routes/            # 10 domain Flask Blueprints (inventory, settings, docker, workspace, devices, config_wizard, maps, debug, flash, projects)
-│       ├── services/          # Shared backend services (db, inventory_store, ai_client, docker_ops, workspace_state, build_jobs)
+│       ├── routes/            # 12 domain Flask Blueprints (inventory, settings, docker, workspace, devices, config_wizard, maps, debug, flash, fleet, ota, projects)
+│       ├── services/          # Shared backend services (db, inventory_store, fleet_store, registry_service, ota_service, ai_client, docker_ops, workspace_state, build_jobs)
 │       ├── vision_ops.py      # Workspace: YOLOv8-seg detection (masks/contours), overlay, workmat rectification
 │       ├── flash_ops.py       # Backup, restore, flash; list_serial_ports, get_flash_devices
 │       ├── project_ops.py     # Proposals (list, load, save, delete), BOM check, CSV/md export
@@ -92,15 +93,20 @@ cyber-lab/                         # repo: athompson36/cyber-lab
 │   ├── Dockerfile
 │   └── docker-compose.yml
 │
-├── registry/                  # Device registry (JSON)
+├── ota/                       # OTA staging channels (L11: beta/, stable/, channels.json, SHA-256 manifests)
+├── registry/                  # Unified device & firmware registry (JSON)
 │   ├── README.md
-│   └── devices/*.json         # t_beam_1w, t_deck_plus, etc.
+│   ├── rf_presets.json        # Regional RF compliance presets
+│   ├── devices/*.json         # 20 validated device definitions (1:1 with devices/*/)
+│   └── firmware/*.json        # meshcore, meshtastic, launcher, lumari_watch, flipper_firmware
 │
 ├── regions/                   # Map tile wizard
 │   ├── README.md
 │   └── regions.json
 │
 ├── scripts/                   # CLI and automation
+│   ├── generate-fs-dev-override.sh # Auto-detect webcam/USB serial devices & GIDs for fs-dev compose override
+│   ├── check-meshcore-upstream.py  # Verify submodule status, overlay patch compatibility & MC1-MC7 roadmap
 │   ├── rebuild-containers.sh  # Build inventory + MCP images
 │   ├── deploy-cyber-lab-to-fs-dev.sh  # Sync repo to fs-dev, run canonical compose (primary production)
 │   ├── deploy-inventory-to-server.sh # Legacy: sync + inventory app compose on server
@@ -198,3 +204,4 @@ Deploy after app/MCP code changes: `./scripts/deploy-cyber-lab-to-fs-dev.sh` (bu
 - **2026-02-26:** Workspace detection: YOLOv8-seg (masks/contours) for irregular shapes; fallback to box-only; filter by contour area; overlay draws contours when present. See `docs/plans/2026-02-26-workspace-segmentation-masks-design.md`.
 - **2026-12-27:** Phase 0 Stabilization, Security & Hygiene: remote aligned to `athompson36/cyber-lab`, `AGENTS.md` added, MeshCore/Meshtastic submodule changes moved to tracked overlays (`devices/t_beam_1w/firmware/meshcore/overlays/`, `meshtastic/repo/patches/002-tbeam1w-variant-guard.patch`), `mcp-server/node_modules/` untracked, `datasheet_ops.py` added to `inventory/app/Dockerfile`, `deploy-cyber-lab-to-fs-dev.sh` preserves runtime state, LAN security hardened (`CYBER_LAB_API_TOKEN`, SSRF/path traversal/Docker allowlist/API key guard), `.github/workflows/ci.yml` and `tests/` baseline added.
 - **2026-12-27:** Phase 1 Modular Architecture, Persistence & Testing: `app.py` split into `create_app()` + 10 Blueprints (`routes/`) + 6 `services/` modules; Gunicorn WSGI (`gunicorn.conf.py`, `Dockerfile`, `requirements.txt`); unified YAML ↔ SQLite store (`services/inventory_store.py`); async SSE build jobs (`services/build_jobs.py` + `/api/flash/build/start` & `/stream`); frontend modularized into 11 native ES modules (`static/js/modules/*.js`) + 4 CSS partials (`static/css/partials/*.css`, `sw.js` `lab-v2`); expanded 37-test `tests/` suite; consolidated root `pyproject.toml` (removed duplicate `pyproject.cyberdeck.toml`).
+- **2026-12-27:** Phase 2 Production `fs-dev` Fleet & Multi-Device Core: added `scripts/generate-fs-dev-override.sh`, `docker/udev/99-cyber-lab.rules`, and `dfu-util`/`openocd` in `Dockerfile`; added PostgreSQL 16 + Redis 7 to `docker/cyber-lab-compose.yml` + dual-backend `services/fleet_store.py`; unified 20-device & 5-firmware registry (`services/registry_service.py`, `/api/registry/*`); added Hardware Inspector (`flash_ops.inspect_connected_device`, `routes/fleet.py`, Debug UI) + auto-recorded `flash_history`; added L11 `ota/` staging (`services/ota_service.py`, `routes/ota.py`) & `scripts/check-meshcore-upstream.py`; bumped `sw.js` to `lab-v3`; expanded tests to 45 (`tests/test_phase2_fleet_registry_ota.py`).

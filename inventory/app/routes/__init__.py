@@ -9,8 +9,10 @@ def register_blueprints(app) -> None:
     from routes.devices import bp as devices_bp
     from routes.docker import bp as docker_bp
     from routes.flash import bp as flash_bp
+    from routes.fleet import bp as fleet_bp
     from routes.inventory import bp as inventory_bp
     from routes.maps import bp as maps_bp
+    from routes.ota import bp as ota_bp
     from routes.projects import bp as projects_bp
     from routes.settings import bp as settings_bp
     from routes.workspace import bp as workspace_bp
@@ -25,6 +27,8 @@ def register_blueprints(app) -> None:
         maps_bp,
         debug_bp,
         flash_bp,
+        fleet_bp,
+        ota_bp,
         projects_bp,
     ):
         app.register_blueprint(bp)

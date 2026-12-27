@@ -1,6 +1,8 @@
 flask>=3.0
 gunicorn>=22.0
 pyyaml>=6.0
+psycopg[binary]>=3.2
+redis>=5.0
 openai>=1.0
 pyserial>=3.5
 esptool>=4.0

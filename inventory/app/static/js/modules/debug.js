@@ -13,6 +13,11 @@ export function initDebug() {
     const toolEsptoolBtn = document.getElementById("debug-tool-esptool");
     const toolHealthBtn = document.getElementById("debug-tool-health");
     const toolsOutputEl = document.getElementById("debug-tools-output");
+    const inspectBoardBtn = document.getElementById("debug-inspect-board");
+    const fleetStatusBtn = document.getElementById("debug-fleet-status-btn");
+    const fleetHistoryBtn = document.getElementById("debug-fleet-history-btn");
+    const otaStatusBtn = document.getElementById("debug-ota-status-btn");
+    const fleetOutputEl = document.getElementById("debug-fleet-output");
     const panelDebug = document.getElementById("panel-debug");
 
     let serialPollTimer = null;
@@ -101,6 +106,123 @@ export function initDebug() {
     function setToolsOutput(text) {
       if (toolsOutputEl) toolsOutputEl.textContent = text || "";
     }
+
+    function setFleetOutput(text) {
+      if (fleetOutputEl) fleetOutputEl.textContent = text || "";
+    }
+
+    inspectBoardBtn?.addEventListener("click", () => {
+      const port = serialPortSel?.value?.trim();
+      if (!port) {
+        setFleetOutput("Select a serial port above first, then click Inspect.");
+        return;
+      }
+      setFleetOutput("Probing " + port + " via esptool (chip-id & flash-id)…");
+      fetch("/api/fleet/inspect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ port: port, save_snapshot: true }),
+      })
+        .then((r) => r.json())
+        .then((data) => {
+          const info = data.inspection || {};
+          if (!data.ok) {
+            setFleetOutput("Inspection failed: " + (info.error || data.error || "Unknown error"));
+            return;
+          }
+          const lines = [
+            "Port: " + (info.port || port),
+            "Chip: " + (info.chip_raw || info.chip || "unknown"),
+            "MAC: " + (info.mac || "n/a"),
+            "Flash size: " + (info.flash_size || "n/a"),
+            "Features: " + (info.features || "n/a"),
+            "Crystal: " + (info.crystal || "n/a"),
+            "Suggested devices: " + ((info.suggested_device_ids || []).join(", ") || "none"),
+          ];
+          if (data.snapshot && data.snapshot.id) {
+            lines.push("Snapshot saved: #" + data.snapshot.id + " (" + (data.snapshot.created_at || "") + ")");
+          }
+          setFleetOutput(lines.join("\n"));
+        })
+        .catch((err) => setFleetOutput("Error: " + err.message));
+    });
+
+    fleetStatusBtn?.addEventListener("click", () => {
+      setFleetOutput("Loading Fleet DB & Registry status…");
+      Promise.all([
+        fetch("/api/fleet/status").then((r) => r.json()),
+        fetch("/api/registry/validate").then((r) => r.json()),
+      ])
+        .then(([fleet, reg]) => {
+          const lines = [
+            "Fleet DB backend: " + (fleet.backend || "unknown") + (fleet.db_ok ? " [OK]" : " [ERROR: " + (fleet.db_error || "") + "]"),
+            "Redis: " + ((fleet.redis && fleet.redis.connected) ? "Connected" : ((fleet.redis && fleet.redis.message) || "Not configured")),
+            "Fleet counts: " + JSON.stringify(fleet.counts || {}),
+            "Registry valid: " + (reg.valid ? "YES" : "NO") + " — " + JSON.stringify(reg.summary || {}),
+          ];
+          if ((reg.errors || []).length) lines.push("Registry errors: " + reg.errors.join("; "));
+          if ((reg.warnings || []).length) lines.push("Registry warnings: " + reg.warnings.join("; "));
+          setFleetOutput(lines.join("\n"));
+        })
+        .catch((err) => setFleetOutput("Error: " + err.message));
+    });
+
+    fleetHistoryBtn?.addEventListener("click", () => {
+      setFleetOutput("Loading flash history and hardware snapshots…");
+      Promise.all([
+        fetch("/api/fleet/flash-history?limit=15").then((r) => r.json()),
+        fetch("/api/fleet/snapshots?limit=10").then((r) => r.json()),
+      ])
+        .then(([hist, snaps]) => {
+          const lines = ["=== Recent Flash History ==="];
+          const hRows = hist.history || [];
+          if (!hRows.length) {
+            lines.push("(no flash events recorded yet)");
+          } else {
+            hRows.forEach((h) => {
+              lines.push("[" + (h.success ? "OK" : "FAIL") + "] " + (h.created_at || "") + " | " + h.device_id + (h.firmware_id ? "/" + h.firmware_id : "") + " | " + h.flash_method + " | " + (h.port || "") + " — " + (h.message || ""));
+            });
+          }
+          lines.push("", "=== Recent Hardware Snapshots ===");
+          const sRows = snaps.snapshots || [];
+          if (!sRows.length) {
+            lines.push("(no snapshots recorded yet)");
+          } else {
+            sRows.forEach((s) => {
+              lines.push("#" + s.id + " " + (s.created_at || "") + " | " + (s.device_id || "unassigned") + " | " + (s.mcu_version || "") + " | MAC=" + (s.serial_or_uid || "n/a") + " | Flash=" + (s.bootloader_version || "n/a"));
+            });
+          }
+          setFleetOutput(lines.join("\n"));
+        })
+        .catch((err) => setFleetOutput("Error: " + err.message));
+    });
+
+    otaStatusBtn?.addEventListener("click", () => {
+      setFleetOutput("Loading OTA channels & upstream patch status…");
+      Promise.all([
+        fetch("/api/ota/channels").then((r) => r.json()),
+        fetch("/api/ota/upstream-status?offline=1").then((r) => r.json()),
+      ])
+        .then(([ota, up]) => {
+          const lines = ["=== OTA Channels ==="];
+          const ch = ota.channels || {};
+          ["stable", "beta"].forEach((name) => {
+            const entries = ch[name] || {};
+            const keys = Object.keys(entries);
+            lines.push(name + ": " + (keys.length ? keys.map((k) => k + "@" + entries[k].version + " (" + (entries[k].sha256 || "").slice(0, 12) + ")").join(", ") : "(empty)"));
+          });
+          lines.push("", "=== Submodules & Overlays ===");
+          (up.submodules || []).forEach((s) => {
+            lines.push(s.name + ": " + (s.local_describe || "n/a") + " (" + (s.local_commit || "?") + ", " + (s.clean ? "clean" : "dirty") + ")");
+            (s.patches || []).forEach((p) => {
+              lines.push("  patch " + p.file + ": " + (p.compatible ? (p.already_applied ? "OK (applied)" : "OK") : "FAIL"));
+            });
+          });
+          lines.push("Tracked MeshCore upstream items: " + ((up.meshcore_roadmap || []).length) + " (MC1–MC7)");
+          setFleetOutput(lines.join("\n"));
+        })
+        .catch((err) => setFleetOutput("Error: " + err.message));
+    });
 
     toolPortsBtn?.addEventListener("click", () => {
       setToolsOutput("Loading…");

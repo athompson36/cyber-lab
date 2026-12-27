@@ -1,0 +1,19 @@
+{
+  "id": "rock64",
+  "name": "PINE64 ROCK64",
+  "mcu": "Rockchip RK3328 (Quad Cortex-A53)",
+  "radios": ["Gigabit Ethernet"],
+  "display": "HDMI 2.0",
+  "battery": "5V 3A barrel jack",
+  "storage": "eMMC module + microSD + SPI flash",
+  "flash_methods": ["sd_image", "emmc_usb"],
+  "compatible_firmware": ["armbian", "dietpi"],
+  "capability": {
+    "chip": "rk3328",
+    "rf_bands": [],
+    "can_support": false,
+    "sd_support": true,
+    "launcher_compatible": false,
+    "secure_element": false
+  }
+}

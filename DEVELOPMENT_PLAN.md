@@ -44,19 +44,19 @@
 
 ---
 
-## Roadmap Phase 2: Production `fs-dev` Fleet & Multi-Device Core (P1–P2) — ⬜ NEXT
+## Roadmap Phase 2: Production `fs-dev` Fleet & Multi-Device Core (P1–P2) — ✅ DONE (2026-12-27)
 
 | # | Task | Status |
 |---|------|--------|
-| 2.1 | Dynamic USB passthrough on `fs-dev` (udev symlinks / compose override generator) + `dfu-util`/`openocd` | ⬜ |
-| 2.2 | Add PostgreSQL + Redis to `docker/cyber-lab-compose.yml` implementing `scripts/schema/cyberdeck_schema.sql` | ⬜ |
-| 2.3 | Unify `devices/`, `registry/`, `device_catalog.json`, `FLASH_DEVICES`, and `BUILD_CONFIG` into one schema | ⬜ |
-| 2.4 | First-class UI build/flash/inspect workflows for T-Deck Plus, Heltec T114/MeshPocket, Lumari Watch, Flipper Zero | ⬜ |
-| 2.5 | Create `ota/` staging channels (L11) and automate MeshCore upstream tracking (MC1–MC7) | ⬜ |
+| 2.1 | Dynamic USB passthrough on `fs-dev` (`scripts/generate-fs-dev-override.sh`, `docker/udev/99-cyber-lab.rules`) + `dfu-util`/`openocd` | ✅ |
+| 2.2 | Add PostgreSQL 16 + Redis 7 to `docker/cyber-lab-compose.yml` + dual-backend `services/fleet_store.py` (`cyberdeck_schema.sql`) | ✅ |
+| 2.3 | Unify `devices/`, `registry/` (20 devices, 5 firmware JSONs), `FLASH_DEVICES`, and validation via `services/registry_service.py` | ✅ |
+| 2.4 | Hardware Inspector API/UI (`POST /api/fleet/inspect`, `flash_ops.inspect_connected_device`) + auto-recorded `flash_history` & `hardware_snapshots` | ✅ |
+| 2.5 | Create `ota/` staging channels (L11 — `services/ota_service.py`, `routes/ota.py`) and automated upstream tracker (`scripts/check-meshcore-upstream.py`, MC1–MC7) | ✅ |
 
 ---
 
-## Roadmap Phase 3: Workspace AI v2, Voice Copilot & Projection (P2)
+## Roadmap Phase 3: Workspace AI v2, Voice Copilot & Projection (P2) — ⬜ NEXT
 
 | # | Task | Status |
 |---|------|--------|

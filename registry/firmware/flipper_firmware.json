@@ -1,0 +1,17 @@
+{
+  "id": "flipper_firmware",
+  "name": "Flipper Zero Firmware (Official / Unleashed / RogueMaster)",
+  "toolchain": "fbt",
+  "upstream": {
+    "repo": "https://github.com/flipperdevices/flipperzero-firmware",
+    "branch": "release",
+    "unleashed_repo": "https://github.com/DarkFlippers/unleashed-firmware",
+    "roguemaster_repo": "https://github.com/RogueMaster/flipperzero-firmware-wPlugins"
+  },
+  "compatible_devices": ["flipper_zero"],
+  "variants": ["official", "unleashed", "roguemaster"],
+  "flash_method": "qflipper_dfu_sd",
+  "launcher_compatible": false,
+  "artifact_pattern": "artifacts/flipper_zero/flipper_firmware/<version>/*.tgz",
+  "notes": "Build with Flipper Build Tool (fbt) or flash official/custom releases via qFlipper, dfu-util (DFU mode), or microSD update package."
+}

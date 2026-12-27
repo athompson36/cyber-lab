@@ -49,7 +49,7 @@ This roadmap aligns the **embedded firmware lab** (CONTEXT.md) with current **T-
 |----|---------|--------|--------|
 | L9 | `/orchestrator` — single entry point: `lab build <device> <firmware>` | 🟢 Done | scripts/lab-build.sh: device, firmware, env → container build → artifacts/ |
 | L10 | `/artifacts` — versioned outputs: `artifacts/<device>/<firmware>/<version>/` | 🟢 Done | Layout in artifacts/README.md; never auto-delete |
-| L11 | `/ota` — staging, private channels, fleet deployments | 🔴 Planned | Future |
+| L11 | `/ota` — staging, private channels, fleet deployments | 🟢 Done | `ota/` (`beta`/`stable`, SHA-256 manifests, promote, non-destructive rollback), `services/ota_service.py`, `/api/ota/*` |
 | L12 | `/shared` — RF tuning, PA limits, thermal, flashing offsets, board quirks | 🟢 Done | shared/t_beam_1w/ with RF_PA_FAN_PMU.md; devices/t_beam_1w links to it |
 
 **Actions:**
@@ -242,7 +242,7 @@ Items from MeshCore README “Road-Map / To-Do” that affect this lab or T-Beam
 ### P4 — Comprehensive Multi-Phase Roadmap (Next)
 
 - **Phase 1 (Architecture & Quality — ✅ Done 2026-12-27):** Split `app.py` into 10 Flask Blueprints + 6 `services/` modules (`create_app()`); Gunicorn WSGI (`gunicorn.conf.py`); unified YAML ↔ SQLite store (`services/inventory_store.py`); async SSE containerized build jobs (`services/build_jobs.py`); 11 native ES modules + 4 CSS partials; 37-test automated suite & consolidated `pyproject.toml`.
-- **Phase 2 (`fs-dev` Fleet & Multi-Device):** Dynamic USB passthrough on `fs-dev`; PostgreSQL + Redis (`cyberdeck_schema.sql`); unified device/firmware registry; first-class T-Deck Plus / Heltec / Lumari Watch / Flipper workflows; L11 `ota/` staging & MeshCore upstream tracking (MC1–MC7).
+- **Phase 2 (`fs-dev` Fleet & Multi-Device — ✅ Done 2026-12-27):** Dynamic USB passthrough generator (`scripts/generate-fs-dev-override.sh`, `docker/udev/99-cyber-lab.rules`) + `dfu-util`/`openocd`; PostgreSQL 16 + Redis 7 in `docker/cyber-lab-compose.yml` + dual-backend `services/fleet_store.py`; unified 20-device & 5-firmware registry (`services/registry_service.py`, `/api/registry/*`); Hardware Inspector API/UI + auto-recorded `flash_history` & `hardware_snapshots`; L11 `ota/` staging channels (`services/ota_service.py`, `/api/ota/*`) & `scripts/check-meshcore-upstream.py` (MC1–MC7).
 - **Phase 3 (Workspace AI v2 & Voice):** Async `vision-service` multi-client hub; inventory visual matching & persisted procedures; optional custom lab-tool YOLO model; `voice-service` (`"Computer"` wake word → Whisper → Piper); desk projection calibration (L17 Phase 2).
 - **Phase 4 (PCB & 3D Design Stack, §17):** Part dimensions in catalog + `design_context/` AI integration; Three.js 3D preview; OpenSCAD/CadQuery STL/STEP/3MF & KiCad Gerber/netlist exports; maker-site sync.
 - **Phase 5 (EDU Module, Toolchains & Native):** Modular teacher EDU capture/grading/review/gradebook platform (`docs/FS-Tech_Cyber-Lab_Master_Plan.md`); L7 `rust-embedded-lab` & L8 `rf-lab`; L16 native iOS/watchOS companion app.
@@ -272,15 +272,15 @@ The Cyberdeck Manager extends the lab into a **device + firmware + map + flash +
 
 | Area | Status | Notes |
 |------|--------|-------|
-| Device registry (JSON + DB) | 🟢 Done | `registry/devices/*.json` (8 devices); schema `devices` table in cyberdeck_schema.sql |
-| Firmware registry | 🟢 Done | registry/firmware/{meshcore,meshtastic}.json — upstream, variants, build flags, artifact pattern |
-| Map manager (regions, tiles, SD) | 🟢 Done | scripts/map_wizard.py + sd_validator.py; `cyberdeck map list/estimate/validate/sd-validate` |
-| Flash (USB + SD Launcher) | 🟢 Done | Inventory app: esptool USB flash + UF2/SD launcher detection per device |
-| Hardware inspector | 🟢 Done | `cyberdeck inspect chip/mac/flash-size/ports` via esptool |
-| RF/CAN presets | 🟢 Done | `registry/rf_presets.json` (USA, EU, custom); CAN in schema |
-| Multi-user & DB | 🟢 Done | cyberdeck_schema.sql: users, flash_history, map_builds, hardware_snapshots, rf_presets |
-| CLI (Typer) + Web (FastAPI) | 🟢 Done | `cyberdeck_cli/` Typer app: device, firmware, flash, inspect; `pip install -e .` |
-| Docker | 🟢 Done | `docker/Dockerfile.cyberdeck`; pyproject.cyberdeck.toml |
+| Device registry (JSON + DB) | 🟢 Done | `registry/devices/*.json` (20 devices covering every `devices/*/` folder) + `services/registry_service.py` + `/api/registry/*` |
+| Firmware registry | 🟢 Done | `registry/firmware/{meshcore,meshtastic,launcher,lumari_watch,flipper_firmware}.json` — upstream, variants, build flags, artifact pattern |
+| Map manager (regions, tiles, SD) | 🟢 Done | scripts/map_wizard.py + sd_validator.py; `cyberdeck map list/estimate/validate/sd-validate`; `/api/fleet/map-builds` |
+| Flash (USB + SD Launcher) | 🟢 Done | Inventory app: esptool USB flash + UF2/SD launcher detection + `dfu-util`/`openocd` + auto-recorded `flash_history` |
+| Hardware inspector | 🟢 Done | `cyberdeck inspect` CLI + Web API (`POST /api/fleet/inspect`) & Debug tab UI + persisted `hardware_snapshots` |
+| RF/CAN presets | 🟢 Done | `registry/rf_presets.json` (USA, EU, custom) + `/api/registry/rf-presets`; CAN in schema |
+| Multi-user & DB | 🟢 Done | PostgreSQL 16 + Redis 7 in `docker/cyber-lab-compose.yml` + dual-backend `services/fleet_store.py` (SQLite fallback locally) |
+| CLI (Typer) + Web | 🟢 Done | `cyberdeck_cli/` Typer app + Flask `/api/fleet/*`, `/api/registry/*`, `/api/ota/*`; `pip install -e .` |
+| Docker | 🟢 Done | `docker/cyber-lab-compose.yml` (`web` + `postgres` + `redis`) + `scripts/generate-fs-dev-override.sh`; root `pyproject.toml` |
 
 ---
 

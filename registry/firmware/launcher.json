@@ -1,0 +1,23 @@
+{
+  "id": "launcher",
+  "name": "M5Launcher / Cyberdeck SD Launcher",
+  "description": "Multi-firmware SD card bootloader allowing dynamic switching between Meshtastic, Bruce, Ghost ESP, and Marauder binaries on T-Deck Plus and ESP32 handhelds",
+  "upstream": {
+    "repo": "https://github.com/bmorcelli/Launcher",
+    "branch": "main",
+    "license": "MIT"
+  },
+  "toolchain": "platformio",
+  "framework": "arduino",
+  "flash_method": "usb_direct",
+  "launcher_compatible": true,
+  "compatible_devices": ["t_deck_plus", "t_deck"],
+  "variants": [
+    {
+      "env": "lilygo-t-deck",
+      "label": "LilyGO T-Deck / T-Deck Plus",
+      "description": "Launcher bootloader with SD binary selection and OTA menu"
+    }
+  ],
+  "artifact_pattern": "artifacts/{device}/launcher/{date}/firmware.factory.bin"
+}

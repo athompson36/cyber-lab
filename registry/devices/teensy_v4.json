@@ -1,0 +1,20 @@
+{
+  "id": "teensy_v4",
+  "name": "PJRC Teensy 4.0 / 4.1",
+  "mcu": "NXP i.MX RT1062 (ARM Cortex-M7 600 MHz)",
+  "radios": [],
+  "display": "External (SPI/I2C)",
+  "battery": "5V USB / 3.3V reg",
+  "storage": "2MB-8MB flash, 1MB RAM, built-in microSD (4.1)",
+  "flash_methods": ["teensy_loader_usb"],
+  "compatible_firmware": ["custom"],
+  "capability": {
+    "chip": "imxrt1062",
+    "flash_size": "8MB",
+    "rf_bands": [],
+    "can_support": true,
+    "sd_support": true,
+    "launcher_compatible": false,
+    "secure_element": false
+  }
+}

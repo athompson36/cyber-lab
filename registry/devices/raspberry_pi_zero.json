@@ -1,0 +1,19 @@
+{
+  "id": "raspberry_pi_zero",
+  "name": "Raspberry Pi Zero / Zero 2 W",
+  "mcu": "Broadcom BCM2835 / RP3A0",
+  "radios": ["WiFi 2.4GHz", "Bluetooth 4.2"],
+  "display": "mini-HDMI",
+  "battery": "5V micro-USB",
+  "storage": "microSD",
+  "flash_methods": ["sd_image", "usb_gadget"],
+  "compatible_firmware": ["raspberry_pi_os"],
+  "capability": {
+    "chip": "bcm2835",
+    "rf_bands": ["2.4GHz"],
+    "can_support": false,
+    "sd_support": true,
+    "launcher_compatible": false,
+    "secure_element": false
+  }
+}
