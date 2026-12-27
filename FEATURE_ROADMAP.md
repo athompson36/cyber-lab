@@ -34,8 +34,8 @@ This roadmap aligns the **embedded firmware lab** (CONTEXT.md) with current **T-
 |----|---------|--------|--------|
 | L5 | `platformio-lab` container (Meshtastic, MeshCore, Arduino) | 🟢 Done | docker/Dockerfile + README; build in container, flash from host |
 | L6 | `esp-idf-lab` container (ESP-IDF, LVGL) | 🟢 Done | docker/Dockerfile.esp-idf-lab (base espressif/idf:v5.2); lab-build.sh supports idf + lumari_watch |
-| L7 | `rust-embedded-lab` (PineTime, Embassy, NRF) | 🔴 Not started | Future |
-| L8 | `rf-lab` (SDR, spectrum, LoRa sniffing) | 🔴 Planned | Future |
+| L7 | `rust-embedded-lab` (PineTime, Embassy, NRF) | 🟢 Done | `docker/Dockerfile.rust-embedded-lab` + `scripts/lab-build.sh` Cargo target support |
+| L8 | `rf-lab` (SDR, spectrum, LoRa sniffing) | 🟢 Done | `docker/Dockerfile.rf-lab` (RTL-SDR, HackRF, SoapySDR, GNU Radio) + `detect-toolchain.sh` `rf` detection |
 
 **Actions:**
 
@@ -69,7 +69,7 @@ This roadmap aligns the **embedded firmware lab** (CONTEXT.md) with current **T-
 | ID | Feature | Status | Notes |
 |----|---------|--------|--------|
 | L15 | Webapp for iOS / iPadOS / Android | 🟢 Done | PWA manifest + service worker + responsive breakpoints; installable on iOS/Android home screen |
-| L16 | **iOS / WatchOS native app** (voice + text AI Agent chat) | 🔴 Future | Native iOS and WatchOS app with voice and text AI Agent chat; same lab context (devices, firmware, config, flash) as web app. **Prerequisite:** Web app fully tested and stable. |
+| L16 | **iOS / WatchOS native app** (voice + text AI Agent chat) | 🟢 SDK & API Ready | Versioned `/api/v1` + OpenAPI 3.1 (`routes/api_v1.py`) + Swift Package `clients/ios-watchos/` (`CyberLabKit`, iOS 17+ / watchOS 10+) with voice/text AI chat and Watch summary. |
 
 ### 2.6 Workspace / Lab assist
 
@@ -245,7 +245,7 @@ Items from MeshCore README “Road-Map / To-Do” that affect this lab or T-Beam
 - **Phase 2 (`fs-dev` Fleet & Multi-Device — ✅ Done 2026-12-27):** Dynamic USB passthrough generator (`scripts/generate-fs-dev-override.sh`, `docker/udev/99-cyber-lab.rules`) + `dfu-util`/`openocd`; PostgreSQL 16 + Redis 7 in `docker/cyber-lab-compose.yml` + dual-backend `services/fleet_store.py`; unified 20-device & 5-firmware registry (`services/registry_service.py`, `/api/registry/*`); Hardware Inspector API/UI + auto-recorded `flash_history` & `hardware_snapshots`; L11 `ota/` staging channels (`services/ota_service.py`, `/api/ota/*`) & `scripts/check-meshcore-upstream.py` (MC1–MC7).
 - **Phase 3 (Workspace AI v2, Voice & Projection — ✅ Done 2026-12-27):** Multi-client async `VisionBroadcaster` + pre-baked `yolov8n-seg.pt` + rotation/FPS/model settings; visual inventory matching + clickable hotspots + persisted procedures; custom YOLOv8-seg training pipeline (`models/vision/lab_classes.yaml`, `scripts/train-lab-yolo.py`); `voice-service` (`services/voice-service/`) + `"Computer"` intent router (`/api/voice/*`) + Workspace Voice bar; `/projection` fullscreen desk overlay with 3×3 homography solver & interactive 4-corner calibrator (L17 Phase 2).
 - **Phase 4 (PCB & 3D Design Stack, §17 — ✅ Done 2026-12-27):** Mechanical dimensions in `controllers.yaml`/`sbcs.yaml` + `design_context/` AI prompt injection; interactive Three.js 3D assembly & enclosure mockup viewer (Wireframe/Lid/Explode/Reset); pure-Python + containerized (`cad-lab`, `kicad-lab`) STL/3MF/OBJ/STEP/SCAD & Gerber/KiCad/Netlist exporters (`services/cad_exporter.py`); 6-site maker upload & revision sync (`services/maker_sites.py`).
-- **Phase 5 (EDU Module, Toolchains & Native):** Modular teacher EDU capture/grading/review/gradebook platform (`docs/FS-Tech_Cyber-Lab_Master_Plan.md`); L7 `rust-embedded-lab` & L8 `rf-lab`; L16 native iOS/watchOS companion app.
+- **Phase 5 (EDU Module, Toolchains & Native — ✅ Done 2026-12-27):** Standalone-forkable `modules/edu/` (`capture`, `grading`, `review`, `reporting`, `integration`, `storage`) + EDU Grading tab + 4 `GradebookAdapter` integrations (Google Classroom, Canvas, PowerSchool, Skyward); L7 `rust-embedded-lab` & L8 `rf-lab` containers + toolchain detection; versioned `/api/v1` + OpenAPI 3.1 + `clients/ios-watchos` Swift SDK (`CyberLabKit`, L16).
 
 ---
 

@@ -7,7 +7,7 @@
 ## 1. Overview
 
 - **App:** [inventory/app/app.py](../inventory/app/app.py) (`create_app()` factory). Run locally from **repo root:** `python inventory/app/app.py` (port **5050**), or in production via `gunicorn -c inventory/app/gunicorn.conf.py app:app`.
-- **Blueprints (`inventory/app/routes/`):** `inventory`, `settings`, `docker`, `workspace`, `devices`, `config_wizard`, `maps`, `debug`, `flash`, `fleet`, `ota`, `voice`, `projection`, `projects`.
+- **Blueprints (`inventory/app/routes/`):** `inventory`, `settings`, `docker`, `workspace`, `devices`, `config_wizard`, `maps`, `debug`, `flash`, `fleet`, `ota`, `voice`, `projection`, `edu`, `api_v1`, `projects`.
 - **Services (`inventory/app/services/`):** `db` (request-scoped SQLite via `g` + `teardown_appcontext`), `inventory_store` (bidirectional YAML ↔ SQLite sync), `fleet_store` (PostgreSQL 16 / SQLite dual-backend lifecycle store + Redis check), `registry_service` (validated unified device/firmware/RF loader), `ota_service` (beta/stable channels, SHA-256 manifests, promote & rollback), `voice_router` (`"Computer"` wake-word intent engine + Redis pub/sub), `projection_service` (pure-Python 3×3 camera→projector homography + desk annotations), `cad_exporter` (dimension resolution + SCAD/STL/3MF/OBJ/STEP + KiCad/Gerber/Netlist), `maker_sites` (6-site maker upload & revision links), `ai_client`, `docker_ops` (allowlisted lab containers), `workspace_state` (async `VisionBroadcaster` + inventory matching + persisted procedures), `build_jobs` (async SSE container builds).
 - **Config:** [inventory/app/config.py](../inventory/app/config.py) — REPO_ROOT, DB path, path_settings, AI settings, FLASH_DEVICES, PROJECT_PROPOSALS_DIR, BUILD_CONFIG, optional `CYBER_LAB_API_TOKEN`.
 - **REPO_ROOT:** From env `REPO_ROOT` or parent of `inventory/app`. Used for DB path, artifacts, docs, scripts.
@@ -164,6 +164,31 @@
 | POST   | /api/projection/highlight | Toggle projection enabled, theme (`cyber-green`/`amber`/`high-contrast`), or highlight keyword. |
 | POST/DELETE | /api/projection/annotations | Add (projector or camera space) or clear pin/part callout markers. |
 | GET    | /api/projection/stream | Live SSE feed for `/projection`. |
+
+### EDU Teacher Module (`routes/edu.py` -> `modules/edu/`)
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET/POST | /api/edu/assignments | List or create rubric-backed EDU assignments. |
+| GET/POST | /api/edu/assignments/<id>/submissions | List or upload/capture & pre-grade student submission (archives `original.jpg`, `graded_overlay.png`, `grading.json`). |
+| GET    | /api/edu/assignments/<id>/submissions/<sid>/files/<name> | Retrieve archived `original.jpg`, `graded_overlay.png`, or `grading.json`. |
+| POST   | /api/edu/assignments/<id>/submissions/<sid>/review | Apply teacher review (`pending`/`approved`/`modified`/`rejected`) & question overrides. |
+| GET    | /api/edu/assignments/<id>/analytics | Class average, median, most-missed questions, error trends, legibility. |
+| GET    | /api/edu/assignments/<id>/export | Download assignment report (`?format=csv|json|pdf`). |
+| GET    | /api/edu/students/<student_id>/analytics | Student trend, strengths/weaknesses, legibility across assignments. |
+| GET/POST | /api/edu/gradebooks[/<provider>/{config,sync,push}] | `GradebookAdapter` integrations (Google Classroom, Canvas, PowerSchool, Skyward; push requires `confirmed: true` + teacher review). |
+
+### Versioned Companion API (`routes/api_v1.py`, prefix `/api/v1`)
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET    | /api/v1/health | Versioned health & capability flags. |
+| GET    | /api/v1/openapi.json | OpenAPI 3.1 specification for native Swift / external clients. |
+| GET    | /api/v1/summary | Compact single-roundtrip snapshot for watchOS & iOS dashboards. |
+| GET    | /api/v1/devices[/<id>] | Unified device registry endpoints. |
+| GET    | /api/v1/inventory | Searchable hardware inventory (`?q=&category=&limit=`). |
+| POST   | /api/v1/chat | Unified voice/text companion AI chat routing (`voice`/`text`/`hybrid`). |
+| GET    | /api/v1/fleet/status, /api/v1/ota/channels | Fleet & OTA monitoring. |
 
 ---
 

@@ -1,0 +1,20 @@
+# Cyber-Lab isolated Rust Embedded build container (L7: PineTime, nRF52840, Embassy, ESP32/RISC-V)
+# Build: docker build -t rust-embedded-lab -f docker/Dockerfile.rust-embedded-lab .
+FROM rust:1.83-slim-bookworm
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    pkg-config libudev-dev libusb-1.0-0-dev git ca-certificates llvm lld \
+    && rm -rf /var/lib/apt/lists/*
+
+# Embedded ARM Cortex-M & RISC-V targets (PineTime nRF52832, Heltec nRF52840, ESP32-C3/C6)
+RUN rustup target add \
+    thumbv7em-none-eabihf \
+    thumbv7em-none-eabi \
+    thumbv6m-none-eabi \
+    riscv32imac-unknown-none-elf \
+    && rustup component add llvm-tools-preview
+
+RUN cargo install --locked cargo-binutils flip-link elf2uf2-rs
+
+WORKDIR /workspace
+CMD ["cargo", "--version"]

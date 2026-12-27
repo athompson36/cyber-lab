@@ -21,14 +21,14 @@ if [ ! -f "$WORK_DIR/platformio.ini" ] && [ -f "$WORK_DIR/firmware/platformio.in
   WORK_DIR="$WORK_DIR/firmware"
 fi
 
-# Detect toolchain: PlatformIO vs ESP-IDF (L6)
+# Detect toolchain: PlatformIO vs ESP-IDF (L6) vs Rust Cargo (L7)
 TOOLCHAIN=""
 if [ -f "$WORK_DIR/platformio.ini" ]; then
   TOOLCHAIN="platformio"
 else
   TOOLCHAIN="$("$ROOT/scripts/detect-toolchain.sh" "$WORK_DIR")"
-  if [ "$TOOLCHAIN" != "idf" ]; then
-    echo "lab-build: no platformio.ini at $WORK_DIR and toolchain is '$TOOLCHAIN' (not idf)" >&2
+  if [ "$TOOLCHAIN" != "idf" ] && [ "$TOOLCHAIN" != "cargo" ]; then
+    echo "lab-build: no platformio.ini at $WORK_DIR and toolchain is '$TOOLCHAIN' (expected platformio, idf, or cargo)" >&2
     exit 1
   fi
 fi
@@ -106,6 +106,26 @@ if [ "$TOOLCHAIN" = "idf" ]; then
     echo "Copied $(basename "$APP_BIN") -> $ARTIFACT_DIR/firmware.bin"
   fi
   echo "Done. Flash from host: ./scripts/flash.sh (or idf.py -p <port> flash)"
+  exit 0
+fi
+
+# --- Rust Embedded path (rust-embedded-lab — L7) ---
+if [ "$TOOLCHAIN" = "cargo" ]; then
+  CARGO_TARGET="${ENV_NAME:-thumbv7em-none-eabihf}"
+  echo "lab-build: device=$DEVICE_ID firmware=$FIRMWARE_ID (Rust target=$CARGO_TARGET) -> $ARTIFACT_DIR"
+  echo "Running in container (rust-embedded-lab)..."
+  docker run --rm \
+    -v "$ROOT:/workspace" \
+    -w "/workspace/$WORK_REL" \
+    rust-embedded-lab \
+    bash -euo pipefail -c "cargo build --release --target $CARGO_TARGET"
+  RELEASE_DIR="$WORK_DIR/target/$CARGO_TARGET/release"
+  if [ -d "$RELEASE_DIR" ]; then
+    for f in "$RELEASE_DIR"/*.bin "$RELEASE_DIR"/*.hex "$RELEASE_DIR"/*.uf2; do
+      [ -f "$f" ] && cp "$f" "$ARTIFACT_DIR/" && echo "Copied $(basename "$f")"
+    done
+  fi
+  echo "Done. Rust embedded build outputs copied to $ARTIFACT_DIR"
   exit 0
 fi
 

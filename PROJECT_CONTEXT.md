@@ -14,15 +14,14 @@
 
 ## 2. Current Phase
 
-**Completed:** **Phase 4 — PCB & 3D Design Stack** (2026-12-27)  
-**Active / Next:** **Phase 5 — EDU Teacher Module, Specialized Toolchains & Native Clients**
+**Completed:** **All Roadmap Phases 0–5 Complete** (2026-12-27)  
+**Active / Next:** **Production `fs-dev` Rollout, Hardware Field Validation & Custom Training**
 
-**Next actions (in order):**
+**Next operational actions:**
 
-1. **Task 5.1:** Modular `modules/edu/`: 4K document capture, deskew, OCR/handwriting, AI pre-grading, review workflow, archive.
-2. **Task 5.2:** EDU assignment/student analytics + `GradebookAdapter` (Google Classroom, Canvas, PowerSchool, Skyward).
-3. **Task 5.3:** Add `rust-embedded-lab` (L7) and `rf-lab` (L8) containers + toolchain detection.
-4. **Task 5.4:** Versioned `/api/v1` + native iOS/watchOS companion app contract with voice/text AI chat (L16).
+1. Deploy full stack to `fs-dev` (`./scripts/deploy-cyber-lab-to-fs-dev.sh andrew@192.168.4.100`) and optionally enable voice (`--profile voice`).
+2. Run hardware-in-the-loop verification: USB Hardware Inspector snapshot, projector 4-corner homography calibration at `/projection`, and optional custom YOLOv8-seg bench model training (`scripts/train-lab-yolo.py`).
+3. Build optional isolated containers on `fs-dev` as needed (`cad-lab`, `kicad-lab`, `rust-embedded-lab`, `rf-lab`) and integrate `clients/ios-watchos` (`CyberLabKit`) in Xcode.
 
 ---
 
@@ -36,7 +35,7 @@
 | **Phase 2 (2026-12-27)** | `fs-dev` dynamic USB & udev, `dfu-util`/`openocd`, PostgreSQL 16 + Redis 7 + dual-backend `fleet_store`, unified 20-device registry, Hardware Inspector + flash audit trail, `ota/` staging (L11), MeshCore upstream checker (MC1–MC7) | ✅ Done |
 | **Phase 3 (2026-12-27)** | Async `VisionBroadcaster` + pre-baked YOLO + rotation settings, inventory matching & clickable hotspots, persisted procedures, custom YOLO pipeline, `voice-service` & `"Computer"` intent router, `/projection` homography overlay | ✅ Done |
 | **Phase 4 (2026-12-27)** | Catalog dimensions + `design_context/` AI injection, interactive Three.js assembly viewer, STL/3MF/OBJ/STEP/SCAD & Gerber/KiCad/Netlist exporters, `cad-lab`/`kicad-lab` Dockerfiles, 6-site maker upload workflow | ✅ Done |
-| **Phase 5** | EDU Teacher module, `rust-embedded-lab` / `rf-lab`, native iOS/watchOS companion | ⬜ Next |
+| **Phase 5 (2026-12-27)** | Modular `modules/edu/` teacher platform + `GradebookAdapter` (4 providers) + EDU tab, `rust-embedded-lab` (L7) & `rf-lab` (L8), `/api/v1` + OpenAPI 3.1 + `clients/ios-watchos` Swift SDK (L16) | ✅ Done |
 
 ---
 
@@ -73,4 +72,4 @@
 
 ## 7. Last Updated
 
-- **2026-12-27:** Phase 0–4 complete (security hardening, modular Blueprints/services, `fs-dev` fleet/registry/OTA, Workspace AI v2/Voice/Projection, PCB & 3D Design Stack); advancing to Phase 5.
+- **2026-12-27:** All Roadmap Phases 0–5 complete (security hardening, modular Blueprints/services, `fs-dev` fleet/registry/OTA, Workspace AI v2/Voice/Projection, PCB & 3D Design Stack, EDU Teacher Module, Rust/RF toolchains, `/api/v1` + iOS/watchOS Swift SDK).

@@ -13,6 +13,8 @@ DOCKER_LAB_NAMES = {
     "cyber-lab-mcp",
     "platformio-lab",
     "esp-idf-lab",
+    "rust-embedded-lab",
+    "rf-lab",
     "cad-lab",
     "kicad-lab",
     "inventory",
@@ -55,7 +57,7 @@ def docker_images() -> list[str]:
         if out.returncode != 0:
             return []
         all_images = [line.strip() for line in out.stdout.strip().splitlines() if line.strip()]
-        wanted = {"cyber-lab-mcp", "cyber-lab-web", "cyber-lab-voice", "inventory-app", "app-inventory", "platformio-lab", "esp-idf-lab", "cad-lab", "kicad-lab"}
+        wanted = {"cyber-lab-mcp", "cyber-lab-web", "cyber-lab-voice", "inventory-app", "app-inventory", "platformio-lab", "esp-idf-lab", "rust-embedded-lab", "rf-lab", "cad-lab", "kicad-lab"}
         return [img for img in all_images if img.split(":")[0] in wanted]
     except Exception:
         return []
@@ -180,6 +182,24 @@ def get_docker_tools() -> dict:
             "available": "esp-idf-lab" in image_names,
             "command": "docker run --rm -v REPO:/workspace -w /workspace esp-idf-lab idf.py build",
             "build": "docker build -t esp-idf-lab -f docker/Dockerfile.esp-idf-lab .",
+        },
+        {
+            "id": "rust-embedded-lab",
+            "name": "Rust Embedded / build image (L7)",
+            "description": "PineTime, nRF52840, Embassy, Cortex-M & RISC-V firmware builds.",
+            "type": "docker",
+            "available": "rust-embedded-lab" in image_names,
+            "command": "docker run --rm -v REPO:/workspace -w /workspace rust-embedded-lab cargo build --release",
+            "build": "docker build -t rust-embedded-lab -f docker/Dockerfile.rust-embedded-lab .",
+        },
+        {
+            "id": "rf-lab",
+            "name": "RF / SDR analysis image (L8)",
+            "description": "RTL-SDR, HackRF, SoapySDR, GNU Radio spectrum & LoRa sniffing.",
+            "type": "docker",
+            "available": "rf-lab" in image_names,
+            "command": "docker run --rm --device /dev/bus/usb rf-lab rtl_test",
+            "build": "docker build -t rf-lab -f docker/Dockerfile.rf-lab .",
         },
         {
             "id": "firmware-updates",

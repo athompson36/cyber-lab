@@ -1,0 +1,11 @@
+# Cyber-Lab isolated RF & SDR analysis container (L8: RTL-SDR, HackRF, SoapySDR, GNU Radio, LoRa sniffing)
+# Build: docker build -t rf-lab -f docker/Dockerfile.rf-lab .
+FROM debian:bookworm-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    rtl-sdr hackrf soapysdr-tools libsoapysdr-dev gnuradio \
+    python3 python3-numpy python3-scipy ca-certificates usbutils \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workspace
+CMD ["rtl_test", "-h"]

@@ -79,14 +79,14 @@
 
 ---
 
-## Roadmap Phase 5: EDU Teacher Module, Specialized Toolchains & Native Clients (P3–P4) — ⬜ NEXT
+## Roadmap Phase 5: EDU Teacher Module, Specialized Toolchains & Native Clients (P3–P4) — ✅ DONE (2026-12-27)
 
 | # | Task | Status |
 |---|------|--------|
-| 5.1 | Modular `modules/edu/`: 4K document capture, deskew, OCR/handwriting, AI pre-grading, review workflow, archive | ⬜ |
-| 5.2 | EDU assignment/student analytics + `GradebookAdapter` (Google Classroom, Canvas, PowerSchool, Skyward) | ⬜ |
-| 5.3 | Add `rust-embedded-lab` (L7) and `rf-lab` (L8) containers + toolchain detection | ⬜ |
-| 5.4 | Versioned `/api/v1` + native iOS/watchOS companion app with voice/text AI chat (L16) | ⬜ |
+| 5.1 | Modular `modules/edu/` (`capture`, `grading`, `review`, `storage`): 4K document deskew, OCR/handwriting, rubric pre-grading, teacher review workflow (`pending`/`approved`/`modified`/`rejected`), compliant archive (`original.jpg`, `graded_overlay.png`, `grading.json`), and EDU Grading UI tab | ✅ |
+| 5.2 | EDU assignment/student analytics + CSV/JSON/PDF exports (`modules/edu/reporting.py`) + `GradebookAdapter` (`modules/edu/integration.py`: Google Classroom, Canvas, PowerSchool, Skyward with mandatory manual confirmation) | ✅ |
+| 5.3 | Add `rust-embedded-lab` (L7 — `Dockerfile.rust-embedded-lab`) and `rf-lab` (L8 — `Dockerfile.rf-lab`) containers + extended `detect-toolchain.sh` (`platformio`/`idf`/`cargo`/`fbt`/`rf`) & `lab-build.sh` Cargo path | ✅ |
+| 5.4 | Versioned `/api/v1` + OpenAPI 3.1 contract (`routes/api_v1.py`) + native iOS/watchOS Swift Package SDK (`clients/ios-watchos/` — `CyberLabKit`, L16) | ✅ |
 
 ---
 

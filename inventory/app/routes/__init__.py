@@ -4,10 +4,12 @@ from __future__ import annotations
 
 def register_blueprints(app) -> None:
     """Register all domain Blueprints on the given Flask app."""
+    from routes.api_v1 import bp as api_v1_bp
     from routes.config_wizard import bp as config_wizard_bp
     from routes.debug import bp as debug_bp
     from routes.devices import bp as devices_bp
     from routes.docker import bp as docker_bp
+    from routes.edu import bp as edu_bp
     from routes.flash import bp as flash_bp
     from routes.fleet import bp as fleet_bp
     from routes.inventory import bp as inventory_bp
@@ -33,6 +35,8 @@ def register_blueprints(app) -> None:
         ota_bp,
         voice_bp,
         projection_bp,
+        edu_bp,
+        api_v1_bp,
         projects_bp,
     ):
         app.register_blueprint(bp)

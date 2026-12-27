@@ -55,6 +55,8 @@ cyber-lab/                         # repo: athompson36/cyber-lab
 ├── docker/                    # Lab build images and fs-dev stack
 │   ├── Dockerfile             # platformio-lab (ESP32, Arduino, Teensy, ARM)
 │   ├── Dockerfile.esp-idf-lab # esp-idf-lab (ESP-IDF v5, LVGL — Lumari Watch, custom ESP32)
+│   ├── Dockerfile.rust-embedded-lab # rust-embedded-lab (L7: PineTime, nRF52840, Embassy, RISC-V)
+│   ├── Dockerfile.rf-lab      # rf-lab (L8: RTL-SDR, HackRF, SoapySDR, GNU Radio)
 │   ├── Dockerfile.cad-lab     # cad-lab (headless OpenSCAD for STL/3MF/OBJ)
 │   ├── Dockerfile.kicad-lab   # kicad-lab (headless KiCad 8 CLI for Gerber/STEP/BOM)
 │   ├── cyber-lab-compose.yml # Canonical stack for fs-dev (web + postgres:16 + redis:7, /workspace, REPO_ROOT)
@@ -73,7 +75,7 @@ cyber-lab/                         # repo: athompson36/cyber-lab
 │       ├── app.py             # Slim create_app() factory + optional API token middleware
 │       ├── gunicorn.conf.py   # Production WSGI config (1 worker, 8 gthread threads for hardware lock coherence)
 │       ├── config.py          # REPO_ROOT, DB path, path_settings, AI settings, FLASH_DEVICES, BUILD_CONFIG
-│       ├── routes/            # 14 domain Flask Blueprints (inventory, settings, docker, workspace, devices, config_wizard, maps, debug, flash, fleet, ota, voice, projection, projects)
+│       ├── routes/            # 16 domain Flask Blueprints (inventory, settings, docker, workspace, devices, config_wizard, maps, debug, flash, fleet, ota, voice, projection, edu, api_v1, projects)
 │       ├── services/          # Shared backend services (db, inventory_store, fleet_store, registry_service, ota_service, voice_router, projection_service, cad_exporter, maker_sites, ai_client, docker_ops, workspace_state, build_jobs)
 │       ├── vision_ops.py      # Workspace: YOLOv8-seg detection (masks/contours), overlay, workmat rectification
 │       ├── flash_ops.py       # Backup, restore, flash; list_serial_ports, get_flash_devices
@@ -95,7 +97,9 @@ cyber-lab/                         # repo: athompson36/cyber-lab
 │   ├── Dockerfile
 │   └── docker-compose.yml
 │
+├── clients/ios-watchos/       # Swift Package CyberLabKit (iOS 17+ / watchOS 10+ companion SDK for /api/v1)
 ├── models/vision/             # Custom YOLOv8-seg lab taxonomy (lab_classes.yaml) & local custom .pt weights
+├── modules/edu/               # Forkable EDU Teacher Edition package (capture, grading, review, reporting, integration, storage)
 ├── ota/                       # OTA staging channels (L11: beta/, stable/, channels.json, SHA-256 manifests)
 ├── registry/                  # Unified device & firmware registry (JSON)
 │   ├── README.md
@@ -213,3 +217,4 @@ Deploy after app/MCP code changes: `./scripts/deploy-cyber-lab-to-fs-dev.sh` (bu
 - **2026-12-27:** Phase 2 Production `fs-dev` Fleet & Multi-Device Core: added `scripts/generate-fs-dev-override.sh`, `docker/udev/99-cyber-lab.rules`, and `dfu-util`/`openocd` in `Dockerfile`; added PostgreSQL 16 + Redis 7 to `docker/cyber-lab-compose.yml` + dual-backend `services/fleet_store.py`; unified 20-device & 5-firmware registry (`services/registry_service.py`, `/api/registry/*`); added Hardware Inspector (`flash_ops.inspect_connected_device`, `routes/fleet.py`, Debug UI) + auto-recorded `flash_history`; added L11 `ota/` staging (`services/ota_service.py`, `routes/ota.py`) & `scripts/check-meshcore-upstream.py`; bumped `sw.js` to `lab-v3`; expanded tests to 45 (`tests/test_phase2_fleet_registry_ota.py`).
 - **2026-12-27:** Phase 3 Workspace AI v2, Voice Copilot & Projection: added async `VisionBroadcaster` + pre-baked `yolov8n-seg.pt` + rotation/model settings; visual inventory matching, clickable hotspots & persisted procedures; custom YOLOv8-seg pipeline (`models/vision/`, `scripts/train-lab-yolo.py`); `services/voice-service/` + `services/voice_router.py` + `routes/voice.py`; pure-Python 3×3 homography solver (`services/projection_service.py`), `routes/projection.py`, and fullscreen `/projection` calibrator (`templates/projection.html`, `static/js/projection.js`, `sw.js` `lab-v4`); expanded tests (`tests/test_phase3_vision_voice_projection.py`).
 - **2026-12-27:** Phase 4 PCB & 3D Design Stack: added mechanical dimensions (`length_mm`/`width_mm`/`height_mm`/`footprint`/`mounting`) in `controllers.yaml`/`sbcs.yaml` + `design_context/` AI prompt injection; upgraded Three.js 3D assembly viewer (walls, lid, cutouts, standoffs, green PCB, BOM parts, Wireframe/Lid/Explode); added `services/cad_exporter.py` (SCAD/STL/3MF/OBJ/STEP + KiCad/Netlist/RS-274X Gerber ZIP) and `docker/Dockerfile.{cad-lab,kicad-lab}`; added `services/maker_sites.py` (JLCPCB, PCBWay, OSHPark, Printables, Thingiverse, Thangs); bumped `sw.js` to `lab-v5`; expanded tests (`tests/test_phase4_pcb_3d_design.py`).
+- **2026-12-27:** Phase 5 EDU Teacher Module, Specialized Toolchains & Native Companion SDK: added standalone-forkable `modules/edu/` (`capture`, `grading`, `review`, `reporting`, `integration`, `storage`), `routes/edu.py`, EDU Grading tab (`static/js/modules/edu.js`, `sw.js` `lab-v6`), and 4 `GradebookAdapter` integrations; added `docker/Dockerfile.rust-embedded-lab` (L7) & `docker/Dockerfile.rf-lab` (L8) + extended `detect-toolchain.sh` & `lab-build.sh`; added versioned `/api/v1` + OpenAPI 3.1 (`routes/api_v1.py`) & `clients/ios-watchos/` Swift SDK (`CyberLabKit`, L16); expanded tests (`tests/test_phase5_edu_toolchains_v1.py`).

@@ -124,6 +124,7 @@ def get_voice_status() -> dict[str, Any]:
             "hardware_ports",
             "fleet_status",
             "ota_status",
+            "edu_summary",
             "ai_fallback",
         ],
     }
@@ -289,7 +290,28 @@ def route_voice_command(
         data = ch
         reply = f"OTA channels have {len(stable)} stable and {len(beta)} beta release{'s' if len(beta) != 1 else ''} staged."
 
-    # 7. Fleet status
+    # 7. EDU Teacher Grading & Test Summary (Master Plan §3)
+    elif any(p in low for p in ("grade this assignment", "summarize this test", "edu status", "pending grades", "pending reviews", "assignment summary")):
+        intent = "edu_summary"
+        import sys
+        if config_module.REPO_ROOT not in sys.path:
+            sys.path.insert(0, config_module.REPO_ROOT)
+        from modules.edu import reporting as edu_reporting, storage as edu_storage
+        assignments = edu_storage.list_assignments()
+        pending_total = sum(int(a.get("pending_review_count") or 0) for a in assignments)
+        latest_analytics = edu_reporting.compute_assignment_analytics(assignments[0]["id"]) if assignments else None
+        data = {"assignment_count": len(assignments), "pending_reviews": pending_total, "latest_analytics": latest_analytics}
+        if not assignments:
+            reply = "No EDU assignments are created yet. Open the EDU Grading tab to create an assignment and scan submissions."
+        elif latest_analytics:
+            reply = (
+                f"Latest assignment '{latest_analytics['title']}' has {latest_analytics['submission_count']} submissions "
+                f"averaging {latest_analytics['class_average_pct']} percent, with {pending_total} total submissions pending teacher review."
+            )
+        else:
+            reply = f"You have {len(assignments)} EDU assignments with {pending_total} submissions awaiting review."
+
+    # 8. Fleet status
     elif "fleet" in low or "system status" in low or "health" in low:
         intent = "fleet_status"
         st = fleet_store.get_fleet_status()

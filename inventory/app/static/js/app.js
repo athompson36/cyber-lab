@@ -3,6 +3,7 @@ import { initAddDevice } from "./modules/add_device.js";
 import { initDebug } from "./modules/debug.js";
 import { initDeviceConfig } from "./modules/device_config.js";
 import { initDocker } from "./modules/docker.js";
+import { initEdu } from "./modules/edu.js";
 import { initFlash } from "./modules/flash.js";
 import { initInventory } from "./modules/inventory.js";
 import { initProjects } from "./modules/projects.js";
@@ -20,6 +21,7 @@ function boot() {
   const flash = initFlash();
   initDeviceConfig();
   initDebug();
+  const edu = initEdu();
   const projects = initProjects();
   initSetupHelp();
 
@@ -68,6 +70,9 @@ function boot() {
     }
     if (tabId === "projects") {
       projects.onProjectsTabActive();
+    }
+    if (tabId === "edu") {
+      edu.onEduTabActive();
     }
     if (tabId === "workspace") {
       workspace.onWorkspaceTabActive();

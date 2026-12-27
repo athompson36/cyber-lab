@@ -8,7 +8,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Lab uses calen
 
 ## [Unreleased]
 
-- Future Phase 5 roadmap milestones tracked in `DEVELOPMENT_PLAN.md`.
+- All planned roadmap milestones (Phases 0–5) completed; ready for `fs-dev` rollout and field validation.
+
+---
+
+## 2026-12-27 — Phase 5 EDU Teacher Module, Specialized Toolchains & Native Companion SDK
+
+### Added
+
+- **Modular EDU Teacher platform (`modules/edu/`):** Created standalone-forkable package (`storage.py`, `capture.py`, `grading.py`, `review.py`, `reporting.py`, `integration.py`, `README.md`) with 4K perspective deskew, printed/handwriting OCR, rubric pre-grading, compliant per-submission archive (`original.jpg`, `graded_overlay.png`, `grading.json`), teacher review workflow (`pending`/`approved`/`modified`/`rejected`), class & student analytics, CSV/JSON/PDF report exports, and `GradebookAdapter` providers (**Google Classroom, Canvas, PowerSchool, Skyward**) enforcing mandatory manual teacher confirmation. Added `inventory/app/routes/edu.py`, `static/js/modules/edu.js`, EDU Grading UI tab (`sw.js` `lab-v6`), and EDU voice intents in `voice_router.py`.
+- **Specialized toolchains (L7 & L8):** Added `docker/Dockerfile.rust-embedded-lab` (Cortex-M4F/nRF52840/RISC-V, `cargo-binutils`, `flip-link`, `elf2uf2-rs`) and `docker/Dockerfile.rf-lab` (RTL-SDR, HackRF, SoapySDR, GNU Radio). Extended `scripts/detect-toolchain.sh` (`platformio`/`idf`/`cargo`/`fbt`/`rf`), `scripts/lab-build.sh` (Cargo builds), and `services/docker_ops.py`.
+- **Versioned Companion API & Native iOS/watchOS SDK (L16):** Added `inventory/app/routes/api_v1.py` (`/api/v1/{health,summary,devices,inventory,chat,fleet/status,ota/channels,openapi.json}`) and Swift Package `clients/ios-watchos/` (`Package.swift`, `Sources/CyberLabKit/CyberLabClient.swift`, `README.md`) targeting iOS 17+ / watchOS 10+.
+- **Phase 5 tests:** Added `tests/test_phase5_edu_toolchains_v1.py` covering EDU capture/pre-grade/archive/review/analytics/PDF/gradebook confirmation guards, Rust/RF toolchains & detection, `/api/v1` + OpenAPI 3.1, and Swift package verification.
 
 ---
 

@@ -197,7 +197,7 @@ class TestFlaskAppSecurityRoutes(unittest.TestCase):
         expected = {
             "inventory", "settings", "docker", "workspace", "devices",
             "config_wizard", "maps", "debug", "flash", "fleet", "ota",
-            "voice", "projection", "projects",
+            "voice", "projection", "edu", "api_v1", "projects",
         }
         self.assertTrue(expected.issubset(set(self.app.blueprints.keys())))
 

@@ -25,6 +25,8 @@
 | inventory-app / app-inventory | Legacy names for the same web app (backward compatible). |
 | platformio-lab   | PlatformIO build image for firmware. |
 | esp-idf-lab      | ESP-IDF v5 / LVGL build image (Lumari Watch). |
+| rust-embedded-lab | Rust embedded toolchain (`docker/Dockerfile.rust-embedded-lab`) for PineTime/nRF52840/Embassy/RISC-V (L7). |
+| rf-lab           | SDR & RF analysis toolchain (`docker/Dockerfile.rf-lab`) with RTL-SDR, HackRF, SoapySDR, GNU Radio (L8). |
 | cad-lab          | Headless OpenSCAD container (`docker/Dockerfile.cad-lab`) for 3D enclosure exports. |
 | kicad-lab        | Headless KiCad 8 CLI container (`docker/Dockerfile.kicad-lab`) for Gerber/STEP/BOM exports. |
 
