@@ -1,0 +1,20 @@
+# Curated Cyber-Lab bench hardware & tool taxonomy for custom YOLOv8-seg training (Phase 3.3)
+# Used by scripts/train-lab-yolo.py --init-dataset
+nc: 16
+names:
+  0: esp32_board
+  1: t_beam_1w
+  2: t_deck
+  3: flipper_zero
+  4: raspberry_pi
+  5: lora_antenna
+  6: usb_cable
+  7: multimeter
+  8: soldering_iron
+  9: screwdriver
+  10: wrench
+  11: breadboard
+  12: lipo_battery
+  13: oled_display
+  14: gps_module
+  15: sd_card

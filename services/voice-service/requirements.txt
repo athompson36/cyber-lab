@@ -1,0 +1,5 @@
+redis>=5.0
+faster-whisper>=1.0.0
+# Optional local wake-word & audio capture on fs-dev with USB microphone:
+# openwakeword>=0.6.0
+# sounddevice>=0.4.6

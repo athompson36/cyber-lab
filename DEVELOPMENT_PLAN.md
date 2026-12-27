@@ -56,19 +56,19 @@
 
 ---
 
-## Roadmap Phase 3: Workspace AI v2, Voice Copilot & Projection (P2) — ⬜ NEXT
+## Roadmap Phase 3: Workspace AI v2, Voice Copilot & Projection (P2) — ✅ DONE (2026-12-27)
 
 | # | Task | Status |
 |---|------|--------|
-| 3.1 | Dedicated async `vision-service` frame broadcaster + pre-baked `yolov8n-seg.pt` + camera rotation settings | ⬜ |
-| 3.2 | Visual inventory matching, clickable overlay hotspots, and persisted step-by-step procedures | ⬜ |
-| 3.3 | Optional custom-trained local YOLOv8-seg model for bench tools and boards | ⬜ |
-| 3.4 | `voice-service`: `"Computer"` wake word → Whisper STT → intent router → Piper TTS over Redis | ⬜ |
-| 3.5 | Camera-to-projector homography calibration and `/projection` desk overlay mode (L17 Phase 2) | ⬜ |
+| 3.1 | Dedicated async `VisionBroadcaster` frame hub + pre-baked `yolov8n-seg.pt` (`Dockerfile`) + persisted camera rotation/FPS/model settings | ✅ |
+| 3.2 | Visual inventory matching (`bbox_norm` + SQLite scoring), clickable overlay hotspots, and persisted step-by-step procedures (`workspace_procedures.json`) | ✅ |
+| 3.3 | Custom local YOLOv8-seg workflow (`models/vision/lab_classes.yaml`, `scripts/train-lab-yolo.py`, dynamic model selector in Workspace UI & `vision_ops.py`) | ✅ |
+| 3.4 | `voice-service` (`services/voice-service/` + Compose `voice` profile) + `"Computer"` wake-word intent router (`services/voice_router.py`, `routes/voice.py`, Workspace PTT bar) | ✅ |
+| 3.5 | Pure-Python 3×3 camera-to-projector homography solver (`services/projection_service.py`), `/projection` fullscreen desk overlay & interactive 4-corner calibrator (L17 Phase 2) | ✅ |
 
 ---
 
-## Roadmap Phase 4: PCB & 3D Design Stack (P2–P3)
+## Roadmap Phase 4: PCB & 3D Design Stack (P2–P3) — ⬜ NEXT
 
 | # | Task | Status |
 |---|------|--------|

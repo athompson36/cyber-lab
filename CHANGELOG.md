@@ -8,7 +8,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Lab uses calen
 
 ## [Unreleased]
 
-- Future Phase 3–5 roadmap milestones tracked in `DEVELOPMENT_PLAN.md`.
+- Future Phase 4–5 roadmap milestones tracked in `DEVELOPMENT_PLAN.md`.
+
+---
+
+## 2026-12-27 — Phase 3 Workspace AI v2, Voice Copilot & Projection
+
+### Added
+
+- **Async multi-client `VisionBroadcaster` & persisted settings:** Replaced per-request `VideoCapture.read()` loops in `inventory/app/services/workspace_state.py` with a single background `VisionBroadcaster` thread fanning raw & overlay JPEGs out to unlimited MJPEG subscribers (plus Redis `cyberlab:vision:detections` publishing). Added persisted camera rotation (`0°/90°/180°/270°`), FPS, confidence, and model settings (`GET/POST /api/workspace/settings`, `GET /api/workspace/status`) and pre-baked `yolov8n-seg.pt` in `inventory/app/Dockerfile` (`PREBAKE_YOLO=1`).
+- **Visual inventory matching, clickable hotspots & persisted procedures:** Enriched detections with normalized `bbox_norm` and ranked SQLite `inventory_matches` (`match_detections_to_inventory`); added clickable overlay hotspot buttons + inspection card in the Workspace UI (`workspace.js`, `panels.css`). Persisted step-by-step procedures to `artifacts/workspace_procedures.json` (`/api/workspace/procedures`, activate, delete, step completion).
+- **Custom local YOLOv8-seg workflow:** Added dynamic custom `.pt` discovery/switching in `vision_ops.py` (`/api/workspace/models`), curated 16-class lab taxonomy in `models/vision/lab_classes.yaml`, and `scripts/train-lab-yolo.py` (`--init-dataset`, `--validate`, `--train`).
+- **Voice Copilot (`"Computer"` wake word → Whisper → Intent Router → Piper TTS):** Added standalone `services/voice-service/` (`voice_daemon.py`, `Dockerfile`, `requirements.txt`, `README.md`) wired as an optional `voice` Compose profile in `docker/cyber-lab-compose.yml`. Added `services/voice_router.py` + `routes/voice.py` (`/api/voice/{status,config,command,history}`) routing vision, procedure, inventory, projection, port, fleet, and OTA intents, plus a Push-to-Talk / Web Speech bar in the Workspace UI.
+- **Desk Projection Overlay & Homography Calibration (L17 Phase 2):** Added pure-Python 3×3 projective homography solver in `services/projection_service.py`, `routes/projection.py` (`/projection`, `/api/projection/{state,calibrate,reset,highlight,annotations,stream}`), and fullscreen dark-canvas `templates/projection.html` + `static/js/projection.js` with interactive draggable 4-corner workmat calibration and live SSE updates (`sw.js` bumped to `lab-v4`).
+- **Phase 3 tests:** Added `tests/test_phase3_vision_voice_projection.py` covering settings, custom model discovery, inventory matching, persisted procedures, YOLO dataset CLI, homography math, `/projection` SSE, and Voice Copilot intents.
 
 ---
 

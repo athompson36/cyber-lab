@@ -7,8 +7,8 @@
 ## 1. Overview
 
 - **App:** [inventory/app/app.py](../inventory/app/app.py) (`create_app()` factory). Run locally from **repo root:** `python inventory/app/app.py` (port **5050**), or in production via `gunicorn -c inventory/app/gunicorn.conf.py app:app`.
-- **Blueprints (`inventory/app/routes/`):** `inventory`, `settings`, `docker`, `workspace`, `devices`, `config_wizard`, `maps`, `debug`, `flash`, `fleet`, `ota`, `projects`.
-- **Services (`inventory/app/services/`):** `db` (request-scoped SQLite via `g` + `teardown_appcontext`), `inventory_store` (bidirectional YAML ↔ SQLite sync), `fleet_store` (PostgreSQL 16 / SQLite dual-backend lifecycle store + Redis check), `registry_service` (validated unified device/firmware/RF loader), `ota_service` (beta/stable channels, SHA-256 manifests, promote & rollback), `ai_client`, `docker_ops` (allowlisted lab containers), `workspace_state` (camera + async Vision labeling), `build_jobs` (async SSE container builds).
+- **Blueprints (`inventory/app/routes/`):** `inventory`, `settings`, `docker`, `workspace`, `devices`, `config_wizard`, `maps`, `debug`, `flash`, `fleet`, `ota`, `voice`, `projection`, `projects`.
+- **Services (`inventory/app/services/`):** `db` (request-scoped SQLite via `g` + `teardown_appcontext`), `inventory_store` (bidirectional YAML ↔ SQLite sync), `fleet_store` (PostgreSQL 16 / SQLite dual-backend lifecycle store + Redis check), `registry_service` (validated unified device/firmware/RF loader), `ota_service` (beta/stable channels, SHA-256 manifests, promote & rollback), `voice_router` (`"Computer"` wake-word intent engine + Redis pub/sub), `projection_service` (pure-Python 3×3 camera→projector homography + desk annotations), `ai_client`, `docker_ops` (allowlisted lab containers), `workspace_state` (async `VisionBroadcaster` + inventory matching + persisted procedures), `build_jobs` (async SSE container builds).
 - **Config:** [inventory/app/config.py](../inventory/app/config.py) — REPO_ROOT, DB path, path_settings, AI settings, FLASH_DEVICES, PROJECT_PROPOSALS_DIR, BUILD_CONFIG, optional `CYBER_LAB_API_TOKEN`.
 - **REPO_ROOT:** From env `REPO_ROOT` or parent of `inventory/app`. Used for DB path, artifacts, docs, scripts.
 
@@ -138,6 +138,26 @@
 | POST   | /api/ota/promote | Verify SHA-256 and promote release (e.g. `beta` → `stable`). |
 | POST   | /api/ota/rollback | Non-destructive rollback to previous verified version. |
 | GET    | /api/ota/upstream-status | Submodule commits, overlay patch apply checks, and MC1–MC7 status (`?offline=1`). |
+
+### Workspace AI v2, Voice Copilot & Projection (`routes/{workspace,voice,projection}.py`)
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET    | /api/workspace/status | `VisionBroadcaster` live FPS/subscriber stats + active model & settings. |
+| GET/POST | /api/workspace/settings | Persisted camera `device`, `rotation_deg` (`0/90/180/270`), `target_fps`, `confidence`, `model_path`. |
+| GET    | /api/workspace/models | Built-in and custom `.pt` YOLOv8-seg models discovered under `models/vision/`. |
+| GET/POST | /api/workspace/procedures | List or save persisted step-by-step procedures (`artifacts/workspace_procedures.json`). |
+| POST/DELETE | /api/workspace/procedures/<id>[/activate] | Switch active procedure or delete a saved procedure. |
+| GET    | /api/voice/status | Voice copilot config, Redis status, and supported intents. |
+| GET/POST | /api/voice/config | Configure wake word (`computer`), mode (`hybrid`/`text`/`voice`), TTS, Whisper model. |
+| POST   | /api/voice/command | Route `"Computer, ..."` command through vision/procedure/inventory/projection/fleet intents. |
+| GET    | /api/voice/history | Recent voice transcripts & spoken replies. |
+| GET    | /projection | Fullscreen dark-canvas desk projection overlay + interactive 4-corner calibrator. |
+| GET    | /api/projection/state | Homography-transformed detections, active procedure step, and annotations. |
+| POST   | /api/projection/calibrate | Compute & persist 3×3 homography from 4 camera/projector corner pairs. |
+| POST   | /api/projection/highlight | Toggle projection enabled, theme (`cyber-green`/`amber`/`high-contrast`), or highlight keyword. |
+| POST/DELETE | /api/projection/annotations | Add (projector or camera space) or clear pin/part callout markers. |
+| GET    | /api/projection/stream | Live SSE feed for `/projection`. |
 
 ---
 

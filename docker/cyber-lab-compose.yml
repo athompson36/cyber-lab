@@ -64,6 +64,26 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
     restart: unless-stopped
 
+  voice-service:
+    image: cyber-lab-voice
+    profiles: ["voice"]
+    build:
+      context: ../services/voice-service
+      dockerfile: Dockerfile
+    depends_on:
+      web:
+        condition: service_started
+      redis:
+        condition: service_healthy
+    environment:
+      - CYBERLAB_API_URL=http://web:5050
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
+      - CYBER_LAB_API_TOKEN=${CYBER_LAB_API_TOKEN:-}
+      - VOICE_WAKE_WORD=${VOICE_WAKE_WORD:-computer}
+      - WHISPER_MODEL=${WHISPER_MODEL:-base.en}
+      - VOICE_AUDIO_ENABLED=${VOICE_AUDIO_ENABLED:-0}
+    restart: unless-stopped
+
 volumes:
   cyberlab_pgdata:
   cyberlab_redisdata:

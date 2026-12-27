@@ -13,8 +13,10 @@ def register_blueprints(app) -> None:
     from routes.inventory import bp as inventory_bp
     from routes.maps import bp as maps_bp
     from routes.ota import bp as ota_bp
+    from routes.projection import bp as projection_bp
     from routes.projects import bp as projects_bp
     from routes.settings import bp as settings_bp
+    from routes.voice import bp as voice_bp
     from routes.workspace import bp as workspace_bp
 
     for bp in (
@@ -29,6 +31,8 @@ def register_blueprints(app) -> None:
         flash_bp,
         fleet_bp,
         ota_bp,
+        voice_bp,
+        projection_bp,
         projects_bp,
     ):
         app.register_blueprint(bp)

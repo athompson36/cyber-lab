@@ -59,6 +59,9 @@ secrets/
 # devices/t_deck_plus/maps/osm_tiles/
 tiles_*/
 
+# === Custom trained local ML weights (keep README/YAML tracked) ===
+models/vision/*.pt
+
 # === Upstream firmware clones (clone into these paths per CONTEXT.md) ===
 t-beam_1w/t-beam 1w meshcore/
 t-beam_1w/meshtastic-tbeam-1w-firmware/

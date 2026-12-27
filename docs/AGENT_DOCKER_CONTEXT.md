@@ -18,9 +18,10 @@
 | Image name       | Purpose |
 |------------------|---------|
 | cyber-lab-mcp    | MCP server for Cursor (project context, tools). |
-| cyber-lab-web    | Web app (Gunicorn/Flask + `esptool`/`dfu-util`/`openocd`): inventory, flash, Workspace, Fleet, OTA, projects. |
+| cyber-lab-web    | Web app (Gunicorn/Flask + pre-baked `yolov8n-seg.pt` + `esptool`/`dfu-util`/`openocd`): inventory, flash, Workspace AI v2, Fleet, OTA, Voice, Projection. |
+| cyber-lab-voice (`voice-service`) | Optional Compose profile (`--profile voice`): `"Computer"` wake word → `faster-whisper` STT → Redis/API → Piper TTS. |
 | postgres:16-alpine (`cyber-lab-postgres`) | Fleet lifecycle DB (`cyberdeck_schema.sql`) in `docker/cyber-lab-compose.yml`. |
-| redis:7-alpine (`cyber-lab-redis`) | Shared state / pub-sub cache in `docker/cyber-lab-compose.yml`. |
+| redis:7-alpine (`cyber-lab-redis`) | Shared state / pub-sub event bus (`cyberlab:vision:*`, `cyberlab:voice:*`) in `docker/cyber-lab-compose.yml`. |
 | inventory-app / app-inventory | Legacy names for the same web app (backward compatible). |
 | platformio-lab   | PlatformIO build image for firmware. |
 | esp-idf-lab      | ESP-IDF v5 / LVGL build image (Lumari Watch). |

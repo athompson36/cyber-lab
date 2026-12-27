@@ -19,6 +19,13 @@ RUN pip install --no-cache-dir torch torchvision --index-url https://download.py
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
+# Pre-bake yolov8n-seg.pt so fs-dev starts with zero first-frame model download delay (disable with --build-arg PREBAKE_YOLO=0)
+ARG PREBAKE_YOLO=1
+ENV YOLO_CONFIG_DIR=/app/.ultralytics
+RUN mkdir -p /app/models && if [ "$PREBAKE_YOLO" = "1" ]; then \
+      python -c "from ultralytics import YOLO; m = YOLO('yolov8n-seg.pt'); import shutil, os; os.path.isfile('yolov8n-seg.pt') and shutil.move('yolov8n-seg.pt', '/app/models/yolov8n-seg.pt')"; \
+    fi
+
 # App code (factory, routes Blueprints, services, ops, gunicorn WSGI config)
 COPY config.py app.py gunicorn.conf.py updates.py flash_ops.py project_ops.py project_templates.py map_ops.py device_ops.py datasheet_ops.py debug_ops.py config_wizard_ops.py vision_ops.py device_catalog.json ./
 COPY routes/ routes/

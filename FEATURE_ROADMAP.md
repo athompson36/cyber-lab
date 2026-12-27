@@ -75,7 +75,7 @@ This roadmap aligns the **embedded firmware lab** (CONTEXT.md) with current **T-
 
 | ID | Feature | Status | Notes |
 |----|---------|--------|--------|
-| L17 | **AI Camera / Projector over workspace** | 🟡 MVP Done | 4K USB webcam stream on `fs-dev`, YOLOv8-seg masks/contours, workmat perspective rectification, async Vision-as-primary object labeling, chat + step-by-step procedure overlay shipped. Remaining (Phase 3): multi-client broadcast hub, persisted procedures, voice copilot, desk projection mapping. |
+| L17 | **AI Camera / Projector over workspace** | 🟢 Done | Async `VisionBroadcaster` multi-client hub + pre-baked `yolov8n-seg.pt` + rotation/custom model settings, visual inventory matching & clickable hotspots, persisted step-by-step procedures, `"Computer"` Voice Copilot (`services/voice-service/` + `/api/voice/*`), and fullscreen `/projection` desk overlay with interactive 4-corner homography calibration. |
 
 ---
 
@@ -243,7 +243,7 @@ Items from MeshCore README “Road-Map / To-Do” that affect this lab or T-Beam
 
 - **Phase 1 (Architecture & Quality — ✅ Done 2026-12-27):** Split `app.py` into 10 Flask Blueprints + 6 `services/` modules (`create_app()`); Gunicorn WSGI (`gunicorn.conf.py`); unified YAML ↔ SQLite store (`services/inventory_store.py`); async SSE containerized build jobs (`services/build_jobs.py`); 11 native ES modules + 4 CSS partials; 37-test automated suite & consolidated `pyproject.toml`.
 - **Phase 2 (`fs-dev` Fleet & Multi-Device — ✅ Done 2026-12-27):** Dynamic USB passthrough generator (`scripts/generate-fs-dev-override.sh`, `docker/udev/99-cyber-lab.rules`) + `dfu-util`/`openocd`; PostgreSQL 16 + Redis 7 in `docker/cyber-lab-compose.yml` + dual-backend `services/fleet_store.py`; unified 20-device & 5-firmware registry (`services/registry_service.py`, `/api/registry/*`); Hardware Inspector API/UI + auto-recorded `flash_history` & `hardware_snapshots`; L11 `ota/` staging channels (`services/ota_service.py`, `/api/ota/*`) & `scripts/check-meshcore-upstream.py` (MC1–MC7).
-- **Phase 3 (Workspace AI v2 & Voice):** Async `vision-service` multi-client hub; inventory visual matching & persisted procedures; optional custom lab-tool YOLO model; `voice-service` (`"Computer"` wake word → Whisper → Piper); desk projection calibration (L17 Phase 2).
+- **Phase 3 (Workspace AI v2, Voice & Projection — ✅ Done 2026-12-27):** Multi-client async `VisionBroadcaster` + pre-baked `yolov8n-seg.pt` + rotation/FPS/model settings; visual inventory matching + clickable hotspots + persisted procedures; custom YOLOv8-seg training pipeline (`models/vision/lab_classes.yaml`, `scripts/train-lab-yolo.py`); `voice-service` (`services/voice-service/`) + `"Computer"` intent router (`/api/voice/*`) + Workspace Voice bar; `/projection` fullscreen desk overlay with 3×3 homography solver & interactive 4-corner calibrator (L17 Phase 2).
 - **Phase 4 (PCB & 3D Design Stack, §17):** Part dimensions in catalog + `design_context/` AI integration; Three.js 3D preview; OpenSCAD/CadQuery STL/STEP/3MF & KiCad Gerber/netlist exports; maker-site sync.
 - **Phase 5 (EDU Module, Toolchains & Native):** Modular teacher EDU capture/grading/review/gradebook platform (`docs/FS-Tech_Cyber-Lab_Master_Plan.md`); L7 `rust-embedded-lab` & L8 `rf-lab`; L16 native iOS/watchOS companion app.
 

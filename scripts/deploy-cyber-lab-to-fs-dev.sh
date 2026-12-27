@@ -34,6 +34,7 @@ rsync -az --delete \
   --exclude 'ota/beta/*' \
   --exclude 'ota/stable/*' \
   --exclude 'ota/channels.json' \
+  --exclude 'models/vision/*.pt' \
   --exclude '.DS_Store' \
   "$REPO_ROOT/" "$SERVER:~/cyber-lab/"
 

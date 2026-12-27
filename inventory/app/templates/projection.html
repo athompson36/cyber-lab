@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cyber-Lab Desk Projection</title>
+  <style>
+    :root {
+      --proj-accent: #00ff88;
+      --proj-secondary: #00d4ff;
+      --proj-warn: #ffaa00;
+      --proj-bg: #000000;
+      --proj-text: #eafff5;
+    }
+    body.theme-amber {
+      --proj-accent: #ffb000;
+      --proj-secondary: #ff6b00;
+      --proj-text: #fff3d6;
+    }
+    body.theme-high-contrast {
+      --proj-accent: #ffffff;
+      --proj-secondary: #ffff00;
+      --proj-text: #ffffff;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: var(--proj-bg);
+      color: var(--proj-text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      user-select: none;
+    }
+    #projection-stage {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+    }
+    #projection-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .proj-hud-top {
+      position: fixed;
+      top: 14px;
+      left: 18px;
+      right: 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      pointer-events: none;
+    }
+    .proj-step-banner {
+      background: rgba(0, 0, 0, 0.85);
+      border: 2px solid var(--proj-accent);
+      border-radius: 8px;
+      padding: 10px 16px;
+      max-width: 65vw;
+      box-shadow: 0 0 18px rgba(0, 255, 136, 0.25);
+    }
+    .proj-step-title {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--proj-secondary);
+    }
+    .proj-step-text {
+      font-size: 20px;
+      font-weight: 700;
+      margin-top: 4px;
+    }
+    .proj-controls {
+      pointer-events: auto;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      background: rgba(0, 0, 0, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 8px;
+      padding: 6px 8px;
+      opacity: 0.35;
+      transition: opacity 0.2s ease;
+    }
+    .proj-controls:hover, .proj-controls.active {
+      opacity: 1;
+    }
+    .proj-btn {
+      background: #111;
+      color: var(--proj-text);
+      border: 1px solid var(--proj-accent);
+      border-radius: 5px;
+      padding: 5px 10px;
+      font: inherit;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .proj-btn:hover {
+      background: var(--proj-accent);
+      color: #000;
+    }
+    .proj-status {
+      position: fixed;
+      bottom: 10px;
+      left: 16px;
+      font-size: 12px;
+      color: rgba(255, 255, 255, 0.55);
+      pointer-events: none;
+    }
+    .cal-handle {
+      cursor: move;
+      fill: rgba(0, 255, 136, 0.2);
+      stroke: var(--proj-accent);
+      stroke-width: 2.5;
+    }
+    .cal-label {
+      fill: var(--proj-text);
+      font-size: 13px;
+      font-weight: 700;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="projection-stage">
+    <svg id="projection-svg" viewBox="0 0 1920 1080" preserveAspectRatio="none" aria-label="Desk projection overlay"></svg>
+  </div>
+
+  <div class="proj-hud-top">
+    <div id="proj-step-banner" class="proj-step-banner" hidden>
+      <div id="proj-step-title" class="proj-step-title">Procedure</div>
+      <div id="proj-step-text" class="proj-step-text"></div>
+    </div>
+    <div id="proj-controls" class="proj-controls">
+      <button type="button" id="proj-btn-calibrate" class="proj-btn">Calibrate (C)</button>
+      <button type="button" id="proj-btn-save-cal" class="proj-btn" hidden>Save Corners</button>
+      <button type="button" id="proj-btn-reset-cal" class="proj-btn" hidden>Reset</button>
+      <button type="button" id="proj-btn-theme" class="proj-btn">Theme</button>
+      <button type="button" id="proj-btn-fullscreen" class="proj-btn">Fullscreen (F)</button>
+      <a href="/" class="proj-btn" style="text-decoration:none;">Exit</a>
+    </div>
+  </div>
+
+  <div id="proj-status" class="proj-status">Connecting to Cyber-Lab projection stream…</div>
+
+  <script type="module" src="/static/js/projection.js"></script>
+</body>
+</html>
