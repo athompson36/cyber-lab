@@ -14,15 +14,15 @@
 
 ## 2. Current Phase
 
-**Completed:** **Phase 3 — Workspace AI v2, Voice Copilot & Projection** (2026-12-27)  
-**Active / Next:** **Phase 4 — PCB & 3D Design Stack**
+**Completed:** **Phase 4 — PCB & 3D Design Stack** (2026-12-27)  
+**Active / Next:** **Phase 5 — EDU Teacher Module, Specialized Toolchains & Native Clients**
 
 **Next actions (in order):**
 
-1. **Task 4.1:** Part dimensions in catalog + `design_context/` injection into AI `DESIGN:` (`placements`, `enclosure_params`).
-2. **Task 4.2:** Three.js interactive primitive 3D mockup viewer in Project Planning.
-3. **Task 4.3:** Containerized OpenSCAD/CadQuery (STL/STEP/3MF/OBJ) and KiCad (Gerber/netlist) exporters.
-4. **Task 4.4:** Maker-site links & upload workflow (JLCPCB, PCBWay, OSHPark, Printables, Thingiverse, Thangs).
+1. **Task 5.1:** Modular `modules/edu/`: 4K document capture, deskew, OCR/handwriting, AI pre-grading, review workflow, archive.
+2. **Task 5.2:** EDU assignment/student analytics + `GradebookAdapter` (Google Classroom, Canvas, PowerSchool, Skyward).
+3. **Task 5.3:** Add `rust-embedded-lab` (L7) and `rf-lab` (L8) containers + toolchain detection.
+4. **Task 5.4:** Versioned `/api/v1` + native iOS/watchOS companion app contract with voice/text AI chat (L16).
 
 ---
 
@@ -35,8 +35,8 @@
 | **Phase 1 (2026-12-27)** | Modular Blueprints/services, Gunicorn WSGI, YAML ↔ SQLite store, SSE container build jobs, ES module JS/CSS, expanded `tests/`, unified `pyproject.toml` | ✅ Done |
 | **Phase 2 (2026-12-27)** | `fs-dev` dynamic USB & udev, `dfu-util`/`openocd`, PostgreSQL 16 + Redis 7 + dual-backend `fleet_store`, unified 20-device registry, Hardware Inspector + flash audit trail, `ota/` staging (L11), MeshCore upstream checker (MC1–MC7) | ✅ Done |
 | **Phase 3 (2026-12-27)** | Async `VisionBroadcaster` + pre-baked YOLO + rotation settings, inventory matching & clickable hotspots, persisted procedures, custom YOLO pipeline, `voice-service` & `"Computer"` intent router, `/projection` homography overlay | ✅ Done |
-| **Phase 4** | PCB & 3D Design Stack (dimensions, Three.js preview, STL/STEP/Gerber export, maker-site sync) | ⬜ Next |
-| **Phase 5** | EDU Teacher module, `rust-embedded-lab` / `rf-lab`, native iOS/watchOS companion | ⬜ Planned |
+| **Phase 4 (2026-12-27)** | Catalog dimensions + `design_context/` AI injection, interactive Three.js assembly viewer, STL/3MF/OBJ/STEP/SCAD & Gerber/KiCad/Netlist exporters, `cad-lab`/`kicad-lab` Dockerfiles, 6-site maker upload workflow | ✅ Done |
+| **Phase 5** | EDU Teacher module, `rust-embedded-lab` / `rf-lab`, native iOS/watchOS companion | ⬜ Next |
 
 ---
 
@@ -73,4 +73,4 @@
 
 ## 7. Last Updated
 
-- **2026-12-27:** Phase 0–3 complete (security hardening, modular Blueprints/services, `fs-dev` fleet/registry/OTA, Workspace AI v2 broadcaster/hotspots/persisted procedures/custom YOLO, Voice Copilot, `/projection` homography mode); advancing to Phase 4.
+- **2026-12-27:** Phase 0–4 complete (security hardening, modular Blueprints/services, `fs-dev` fleet/registry/OTA, Workspace AI v2/Voice/Projection, PCB & 3D Design Stack); advancing to Phase 5.

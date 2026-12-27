@@ -244,7 +244,7 @@ Items from MeshCore README “Road-Map / To-Do” that affect this lab or T-Beam
 - **Phase 1 (Architecture & Quality — ✅ Done 2026-12-27):** Split `app.py` into 10 Flask Blueprints + 6 `services/` modules (`create_app()`); Gunicorn WSGI (`gunicorn.conf.py`); unified YAML ↔ SQLite store (`services/inventory_store.py`); async SSE containerized build jobs (`services/build_jobs.py`); 11 native ES modules + 4 CSS partials; 37-test automated suite & consolidated `pyproject.toml`.
 - **Phase 2 (`fs-dev` Fleet & Multi-Device — ✅ Done 2026-12-27):** Dynamic USB passthrough generator (`scripts/generate-fs-dev-override.sh`, `docker/udev/99-cyber-lab.rules`) + `dfu-util`/`openocd`; PostgreSQL 16 + Redis 7 in `docker/cyber-lab-compose.yml` + dual-backend `services/fleet_store.py`; unified 20-device & 5-firmware registry (`services/registry_service.py`, `/api/registry/*`); Hardware Inspector API/UI + auto-recorded `flash_history` & `hardware_snapshots`; L11 `ota/` staging channels (`services/ota_service.py`, `/api/ota/*`) & `scripts/check-meshcore-upstream.py` (MC1–MC7).
 - **Phase 3 (Workspace AI v2, Voice & Projection — ✅ Done 2026-12-27):** Multi-client async `VisionBroadcaster` + pre-baked `yolov8n-seg.pt` + rotation/FPS/model settings; visual inventory matching + clickable hotspots + persisted procedures; custom YOLOv8-seg training pipeline (`models/vision/lab_classes.yaml`, `scripts/train-lab-yolo.py`); `voice-service` (`services/voice-service/`) + `"Computer"` intent router (`/api/voice/*`) + Workspace Voice bar; `/projection` fullscreen desk overlay with 3×3 homography solver & interactive 4-corner calibrator (L17 Phase 2).
-- **Phase 4 (PCB & 3D Design Stack, §17):** Part dimensions in catalog + `design_context/` AI integration; Three.js 3D preview; OpenSCAD/CadQuery STL/STEP/3MF & KiCad Gerber/netlist exports; maker-site sync.
+- **Phase 4 (PCB & 3D Design Stack, §17 — ✅ Done 2026-12-27):** Mechanical dimensions in `controllers.yaml`/`sbcs.yaml` + `design_context/` AI prompt injection; interactive Three.js 3D assembly & enclosure mockup viewer (Wireframe/Lid/Explode/Reset); pure-Python + containerized (`cad-lab`, `kicad-lab`) STL/3MF/OBJ/STEP/SCAD & Gerber/KiCad/Netlist exporters (`services/cad_exporter.py`); 6-site maker upload & revision sync (`services/maker_sites.py`).
 - **Phase 5 (EDU Module, Toolchains & Native):** Modular teacher EDU capture/grading/review/gradebook platform (`docs/FS-Tech_Cyber-Lab_Master_Plan.md`); L7 `rust-embedded-lab` & L8 `rf-lab`; L16 native iOS/watchOS companion app.
 
 ---
@@ -292,13 +292,13 @@ Full AI-aware PCB and 3D-printing design stack: dimension-aware part mock-ups, A
 
 | Area | Status | Notes |
 |------|--------|-------|
-| Part dimensions in catalog | 🔴 Planned | specs: length_mm, width_mm, height_mm, footprint, mounting; optional model_3d_url (see spec §2.1). |
-| Design placements & enclosure_params | 🔴 Planned | Extend project DESIGN with placements (x,y,z, ref_des), enclosure_params (box, cutouts); AI suggests from BOM + dimensions + use case. |
-| AI context (dimensions + use case) | 🔴 Planned | Inject part dimensions into project planning prompt; AI outputs structured placements and enclosure; extend DESIGN block. |
-| Simple 3D viewer (parts + enclosure) | 🔴 Planned | Primitive-based (boxes from dimensions) in project planning UI; Three.js or equivalent; phase 2. |
-| Export: enclosure STL/STEP/3MF/OBJ | 🔴 Planned | Parametric → script (OpenSCAD/FreeCAD) → STL/STEP; API + UI “Export as”. |
-| Export: PCB Gerber/ODB++/netlist | 🔴 Planned | Via KiCad or script from netlist + placements; API + UI. |
-| Maker site upload + account sync | 🔴 Planned | JLCPCB, PCBWay, OSHPark (PCB); Printables, Thingiverse, Thangs (3D); store tokens, project/revision links (spec §6). |
+| Part dimensions in catalog | 🟢 Done | `specs.{length_mm, width_mm, height_mm, footprint, mounting}` added to `inventory/items/{controllers,sbcs}.yaml` and resolved via `cad_exporter.lookup_bom_dimensions()`. |
+| Design placements & enclosure_params | 🟢 Done | Extended `DESIGN:` parser, `PUT /api/projects/<id>`, and `GET /api/projects/<id>/geometry` with `placements`, `enclosure_params` (cutouts/holes), and `pcb_outline`. |
+| AI context (dimensions + use case) | 🟢 Done | `_build_project_ai_prompt()` injects catalog dimensions, BOM resolved dimensions, `use_case`, and `design_context/<id>.md` excerpts into Project Planning AI. |
+| Simple 3D viewer (parts + enclosure) | 🟢 Done | Upgraded Three.js viewer in `projects.js`: translucent walls, toggleable lid, exploded view, wireframe, cutout pads, corner standoffs, green PCB, and color-coded placed BOM primitives. |
+| Export: enclosure STL/STEP/3MF/OBJ | 🟢 Done | `GET /api/projects/<id>/export/enclosure?format=md|scad|stl|obj|3mf|step` + `docker/Dockerfile.cad-lab` (OpenSCAD). |
+| Export: PCB Gerber/ODB++/netlist | 🟢 Done | `GET /api/projects/<id>/export/pcb?format=gerber|kicad|netlist` (RS-274X Gerber + Excellon drill ZIP, KiCad 8 project ZIP, KiCad S-expression `.net`) + `docker/Dockerfile.kicad-lab`. |
+| Maker site upload + account sync | 🟢 Done | `services/maker_sites.py` + `/api/maker-sites*` + `/api/projects/<id>/{upload-to,maker-links}` supporting JLCPCB, PCBWay, OSH Park, Printables, Thingiverse, Thangs with masked credentials. |
 
 Phases: (1) Data & AI, (2) 3D preview, (3) Export formats, (4) Maker upload. See spec for API and artifact paths.
 

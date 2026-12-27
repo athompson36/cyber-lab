@@ -8,7 +8,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Lab uses calen
 
 ## [Unreleased]
 
-- Future Phase 4–5 roadmap milestones tracked in `DEVELOPMENT_PLAN.md`.
+- Future Phase 5 roadmap milestones tracked in `DEVELOPMENT_PLAN.md`.
+
+---
+
+## 2026-12-27 — Phase 4 PCB & 3D Design Stack
+
+### Added
+
+- **Catalog dimensions & `design_context/` AI injection:** Added `length_mm`, `width_mm`, `height_mm`, `footprint`, and `mounting` mechanical specs across `inventory/items/controllers.yaml` and `inventory/items/sbcs.yaml`. Extended `routes/projects.py` (`PROJECT_PLANNING_SYSTEM`, `_build_project_ai_prompt`, `parse_design_from_ai_text`, `PUT /api/projects/<id>`) to inject catalog dimensions and matching `design_context/<id>.md` excerpts and persist structured `placements`, `enclosure_params`, and `pcb_outline`.
+- **Interactive Three.js 3D assembly & PCB preview:** Upgraded `inventory/app/static/js/modules/projects.js` and `templates/index.html` with a multi-part Three.js assembly viewer (translucent enclosure walls, wireframe edges, toggleable lid, exploded view, cutout markers, corner standoffs, green PCB slab, color-coded placed BOM primitives, camera reset, and dimension summary) plus placement/ratsnest rendering on the 2D PCB canvas (`sw.js` bumped to `lab-v5`).
+- **3D CAD & PCB fabrication exporters:** Added `inventory/app/services/cad_exporter.py` and isolated tool Dockerfiles (`docker/Dockerfile.cad-lab` for OpenSCAD, `docker/Dockerfile.kicad-lab` for KiCad 8 CLI). Added `GET /api/projects/<id>/geometry`, `GET /api/projects/<id>/export/enclosure?format=md|scad|stl|obj|3mf|step`, and `GET /api/projects/<id>/export/pcb?format=gerber|kicad|netlist` (watertight binary STL, OBJ, OPC 3MF, ISO-10303-21 STEP, KiCad S-expression `.net`, KiCad 8 project ZIP, and RS-274X Gerber + Excellon drill ZIP).
+- **Maker-site upload & link workflow:** Added `inventory/app/services/maker_sites.py` and `/api/maker-sites`, `/api/maker-sites/<site>/config`, `/api/projects/<id>/upload-to`, and `/api/projects/<id>/maker-links` supporting JLCPCB, PCBWay, OSH Park, Printables, Thingiverse, and Thangs with masked credential storage and revision link tracking.
+- **Phase 4 tests:** Added `tests/test_phase4_pcb_3d_design.py` verifying catalog dimensions, `design_context/` prompt injection, geometry resolution, all 6 enclosure export formats, all 3 PCB export formats, and maker-site upload/link CRUD.
 
 ---
 

@@ -1,4 +1,4 @@
-"""Project planning proposals, AI BOM/design assistant, stock checks, and CSV/MD exports."""
+"""Project planning proposals, dimension-aware AI BOM/DESIGN assistant, 3D/PCB exporters, and maker-site sync (Phase 4)."""
 from __future__ import annotations
 
 import json
@@ -20,22 +20,43 @@ from project_ops import (
     save_proposal,
 )
 from project_templates import get_templates
+from services import cad_exporter, maker_sites
 from services.ai_client import get_openai_client, sse_event
 from services.db import get_db, standalone_db
 
 bp = Blueprint("projects", __name__)
 
 PROJECT_PLANNING_SYSTEM = (
-    "You are a project planning assistant for electronics/hardware projects. "
-    "The user has an inventory list below; use it to suggest parts they might already have or need to buy. "
-    "Help them develop their idea into a concrete plan. "
-    "When you suggest specific parts, end your reply with a line starting exactly with 'BOM:' followed by a JSON array of objects, each with keys: name (string), part_number (string, optional), quantity (integer). "
+    "You are a project planning & mechanical/PCB design assistant for electronics/hardware projects. "
+    "The user's inventory list below includes mechanical dimensions (length_mm x width_mm x height_mm, footprint, mounting) "
+    "and any available datasheet design_context excerpts; use them to suggest parts they already have or need to buy, "
+    "size the PCB and enclosure accurately, and place components cleanly without collisions. "
+    "When you suggest specific parts, end your reply with a line starting exactly with 'BOM:' followed by a JSON array of objects, "
+    "each with keys: name (string), part_number (string, optional), quantity (integer). "
     "Example: BOM: [{\"name\": \"ESP32 DevKit C\", \"part_number\": \"\", \"quantity\": 2}, {\"name\": \"10k resistor\", \"part_number\": \"\", \"quantity\": 10}] "
-    "When the project involves a circuit or PCB, also output a DESIGN block for pinouts, wiring, schematic, and enclosure. "
-    "Use exactly: DESIGN: then a single JSON object with keys: pin_outs (array of {pin, function, notes}), wiring (array of {from, to, net}), schematic (string: markdown description or block diagram notes for a schematic), enclosure (string: markdown notes for 3D-printed enclosure, dimensions and mounting). "
-    "Example: DESIGN: {\"pin_outs\": [{\"pin\": \"GPIO21\", \"function\": \"I2C SDA\", \"notes\": \"\"}], \"wiring\": [{\"from\": \"ESP32.GPIO21\", \"to\": \"OLED.SDA\", \"net\": \"I2C_SDA\"}], \"schematic\": \"ESP32 I2C to OLED...\", \"enclosure\": \"Box 80x60x30mm, cutouts for USB and display.\"} "
-    "You can also help with moving parts: to add an inventory item to this project's BOM, tell the user to open the Inventory tab, click the item, and use 'Add to project' to choose this project. To add a BOM row to their inventory, tell them to use 'Add to inventory' next to that row in the Parts BOM section."
+    "When the project involves a circuit, PCB, or enclosure, also output a DESIGN block. "
+    "Use exactly: DESIGN: then a single JSON object with keys: "
+    "pin_outs (array of {pin, function, notes}), "
+    "wiring (array of {from, to, net}), "
+    "schematic (string: markdown description or block diagram notes), "
+    "enclosure (string: markdown notes for 3D-printed enclosure, dimensions, cutouts, mounting), "
+    "placements (optional array of {part_id, name, ref_des, x_mm, y_mm, z_mm, length_mm, width_mm, height_mm, rotation_deg, footprint, mounting}), "
+    "enclosure_params (optional object {inner_length_mm, inner_width_mm, inner_height_mm, wall_mm, lid, cutouts: [{name, face, x_mm, y_mm, width_mm, height_mm, shape}]}), "
+    "pcb_outline (optional object {length_mm, width_mm, thickness_mm, layers}). "
+    "You can also remind the user that they can export STL/3MF/OBJ/STEP enclosures, KiCad/Gerber PCBs, and prepare uploads to JLCPCB/PCBWay/OSHPark/Printables directly from this tab."
 )
+
+
+def _empty_design() -> dict:
+    return {
+        "pin_outs": [],
+        "wiring": [],
+        "schematic": "",
+        "enclosure": "",
+        "placements": [],
+        "enclosure_params": {},
+        "pcb_outline": {},
+    }
 
 
 def parse_bom_from_ai_text(text: str):
@@ -74,8 +95,8 @@ def parse_bom_from_ai_text(text: str):
 
 
 def parse_design_from_ai_text(text: str):
-    """Extract hardware design (pin_outs, wiring, schematic, enclosure) from AI reply."""
-    out = {"pin_outs": [], "wiring": [], "schematic": "", "enclosure": ""}
+    """Extract hardware design (pin_outs, wiring, schematic, enclosure, placements, enclosure_params, pcb_outline)."""
+    out = _empty_design()
     if not text:
         return out
     idx = text.upper().find("DESIGN:")
@@ -98,12 +119,20 @@ def parse_design_from_ai_text(text: str):
             if depth == 0:
                 try:
                     obj = json.loads(text[start:i])
-                    out["pin_outs"] = obj.get("pin_outs") if isinstance(obj.get("pin_outs"), list) else out["pin_outs"]
-                    out["wiring"] = obj.get("wiring") if isinstance(obj.get("wiring"), list) else out["wiring"]
+                    if isinstance(obj.get("pin_outs"), list):
+                        out["pin_outs"] = obj["pin_outs"]
+                    if isinstance(obj.get("wiring"), list):
+                        out["wiring"] = obj["wiring"]
                     if isinstance(obj.get("schematic"), str):
                         out["schematic"] = obj["schematic"].strip()
                     if isinstance(obj.get("enclosure"), str):
                         out["enclosure"] = obj["enclosure"].strip()
+                    if isinstance(obj.get("placements"), list):
+                        out["placements"] = obj["placements"]
+                    if isinstance(obj.get("enclosure_params"), dict):
+                        out["enclosure_params"] = obj["enclosure_params"]
+                    if isinstance(obj.get("pcb_outline"), dict):
+                        out["pcb_outline"] = obj["pcb_outline"]
                     return out
                 except json.JSONDecodeError:
                     pass
@@ -145,12 +174,19 @@ def _build_project_ai_prompt(conn, project_id: str, message: str) -> str:
     if conn:
         try:
             rows = conn.execute(
-                "SELECT id, name, part_number, category, quantity FROM items ORDER BY category, name LIMIT 500"
+                "SELECT id, name, part_number, category, quantity, specs FROM items ORDER BY category, name LIMIT 500"
             ).fetchall()
-            inventory_summary = "\n".join(
-                f"- {r[1]} (id={r[0]}, part_number={r[2] or '—'}, category={r[3]}, qty={r[4]})"
-                for r in rows
-            )
+            lines = []
+            for r in rows:
+                dims = cad_exporter.extract_item_dimensions(r[5])
+                dim_note = ""
+                if dims.get("length_mm") and dims.get("width_mm"):
+                    h_part = f"x{dims['height_mm']}" if dims.get("height_mm") else ""
+                    fp = f", footprint={dims['footprint']}" if dims.get("footprint") else ""
+                    mt = f", mounting={dims['mounting']}" if dims.get("mounting") else ""
+                    dim_note = f" [{dims['length_mm']}x{dims['width_mm']}{h_part}mm{fp}{mt}]"
+                lines.append(f"- {r[1]} (id={r[0]}, part_number={r[2] or '—'}, category={r[3]}, qty={r[4]}){dim_note}")
+            inventory_summary = "\n".join(lines)
         except Exception:
             pass
         if not inventory_summary:
@@ -160,10 +196,15 @@ def _build_project_ai_prompt(conn, project_id: str, message: str) -> str:
 
     project_context = ""
     existing_bom = []
+    controller = ""
     if project_id:
         proj = load_proposal(project_id)
         if proj:
+            controller = proj.get("controller") or ""
+            use_case = proj.get("use_case") or ""
             project_context = f"Project: {proj.get('title') or 'Untitled'}. {proj.get('description') or ''}"
+            if use_case:
+                project_context += f"\nUse case: {use_case}"
             conv = proj.get("conversation") or []
             if conv:
                 project_context += "\nPrevious conversation:\n" + "\n".join(
@@ -172,11 +213,16 @@ def _build_project_ai_prompt(conn, project_id: str, message: str) -> str:
                 )
             existing_bom = proj.get("parts_bom") or []
 
-    user_content = f"Inventory (id, name, part_number, category, qty):\n{inventory_summary}\n\n"
+    design_ctx = cad_exporter.load_design_context_snippets(existing_bom, controller=controller)
+
+    user_content = f"Inventory (with mechanical dimensions where available):\n{inventory_summary}\n\n"
+    if design_ctx:
+        user_content += f"Datasheet / Mechanical Design Context:\n{design_ctx}\n\n"
     if project_context:
         user_content += f"{project_context}\n\n"
     if existing_bom:
-        user_content += f"Current BOM: {json.dumps(existing_bom)}\n\n"
+        bom_dims = cad_exporter.lookup_bom_dimensions(conn, existing_bom)
+        user_content += f"Current BOM (resolved dimensions): {json.dumps(bom_dims)}\n\n"
     user_content += f"User: {message}"
     return user_content
 
@@ -252,8 +298,9 @@ def api_projects_update(proposal_id):
         return jsonify({"error": "Not found"}), 404
     data = request.get_json() or {}
     for key in (
-        "title", "description", "idea_summary", "parts_bom", "conversation", "conversation_summary",
-        "pin_outs", "wiring", "schematic", "enclosure", "controller",
+        "title", "description", "idea_summary", "use_case", "parts_bom", "conversation", "conversation_summary",
+        "pin_outs", "wiring", "schematic", "enclosure", "placements", "enclosure_params", "pcb_outline",
+        "maker_links", "controller",
     ):
         if key in data:
             existing[key] = data[key]
@@ -272,6 +319,16 @@ def api_projects_delete(proposal_id):
     return jsonify({"success": True})
 
 
+@bp.route("/api/projects/<proposal_id>/geometry", methods=["GET"])
+def api_projects_geometry(proposal_id):
+    """Return resolved 3D enclosure, PCB outline, and placed BOM parts for Three.js & CAD exporters."""
+    proj = load_proposal(proposal_id)
+    if proj is None:
+        return jsonify({"error": "Not found"}), 404
+    geom = cad_exporter.resolve_design_geometry(proj, conn=get_db())
+    return jsonify({"project_id": proposal_id, "geometry": geom})
+
+
 @bp.route("/api/projects/ai", methods=["POST"])
 def api_projects_ai():
     data = request.get_json() or {}
@@ -284,7 +341,7 @@ def api_projects_ai():
     user_content = _build_project_ai_prompt(conn, project_id, message)
     reply_text = ""
     suggested_bom = []
-    suggested_design = {"pin_outs": [], "wiring": [], "schematic": "", "enclosure": ""}
+    suggested_design = _empty_design()
 
     if get_openai_api_key():
         try:
@@ -295,7 +352,7 @@ def api_projects_ai():
                     {"role": "system", "content": PROJECT_PLANNING_SYSTEM},
                     {"role": "user", "content": user_content},
                 ],
-                max_tokens=1200,
+                max_tokens=1400,
             )
             reply_text = (resp.choices[0].message.content or "").strip()
             suggested_bom = parse_bom_from_ai_text(reply_text)
@@ -328,7 +385,7 @@ def api_projects_ai_stream():
         reply_text = ""
         if not get_openai_api_key():
             yield sse_event({"delta": "Set an API key in AI API settings to use project planning with AI."})
-            yield sse_event({"done": True, "suggested_bom": [], "suggested_design": {"pin_outs": [], "wiring": [], "schematic": "", "enclosure": ""}})
+            yield sse_event({"done": True, "suggested_bom": [], "suggested_design": _empty_design()})
             return
         try:
             client = get_openai_client()
@@ -338,7 +395,7 @@ def api_projects_ai_stream():
                     {"role": "system", "content": PROJECT_PLANNING_SYSTEM},
                     {"role": "user", "content": user_content},
                 ],
-                max_tokens=1200,
+                max_tokens=1400,
                 stream=True,
             )
             for chunk in stream:
@@ -489,9 +546,103 @@ def api_projects_export_schematic(proposal_id):
 
 @bp.route("/api/projects/<proposal_id>/export/enclosure", methods=["GET"])
 def api_projects_export_enclosure(proposal_id):
+    """Export enclosure in markdown (default) or 3D CAD formats: ?format=md|scad|stl|obj|3mf|step."""
     proj = load_proposal(proposal_id)
     if proj is None:
         return jsonify({"error": "Not found"}), 404
-    text = proj.get("enclosure") or "# Enclosure\n\n(No enclosure notes yet.)"
-    buf = BytesIO(text.encode("utf-8"))
-    return send_file(buf, mimetype="text/markdown", as_attachment=True, download_name=f"enclosure_{proposal_id}.md")
+    fmt = (request.args.get("format") or "md").strip().lower()
+    if fmt == "md":
+        text = proj.get("enclosure") or "# Enclosure\n\n(No enclosure notes yet.)"
+        buf = BytesIO(text.encode("utf-8"))
+        return send_file(buf, mimetype="text/markdown", as_attachment=True, download_name=f"enclosure_{proposal_id}.md")
+    try:
+        _, raw, mime, fname = cad_exporter.export_enclosure_artifact(proj, fmt=fmt, conn=get_db())
+        return send_file(BytesIO(raw), mimetype=mime, as_attachment=True, download_name=fname)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    except Exception as e:
+        return jsonify({"error": str(e)[:250]}), 500
+
+
+@bp.route("/api/projects/<proposal_id>/export/pcb", methods=["GET"])
+def api_projects_export_pcb(proposal_id):
+    """Export PCB fabrication/EDA package: ?format=gerber|kicad|netlist."""
+    proj = load_proposal(proposal_id)
+    if proj is None:
+        return jsonify({"error": "Not found"}), 404
+    fmt = (request.args.get("format") or "gerber").strip().lower()
+    try:
+        _, raw, mime, fname = cad_exporter.export_pcb_artifact(proj, fmt=fmt, conn=get_db())
+        return send_file(BytesIO(raw), mimetype=mime, as_attachment=True, download_name=fname)
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    except Exception as e:
+        return jsonify({"error": str(e)[:250]}), 500
+
+
+# --- Maker Sites Catalog, Credentials, Revision Links & Upload Prep (Task 4.4) ---
+
+
+@bp.route("/api/maker-sites", methods=["GET"])
+def api_maker_sites_list():
+    return jsonify({"sites": maker_sites.list_maker_sites_public()})
+
+
+@bp.route("/api/maker-sites/<site_id>/config", methods=["POST"])
+def api_maker_sites_config(site_id: str):
+    data = request.get_json() or {}
+    ok, res = maker_sites.save_maker_site_config(
+        site_id,
+        username=data.get("username"),
+        api_token=data.get("api_token"),
+    )
+    if not ok:
+        return jsonify({"success": False, "error": res}), 400
+    return jsonify({"success": True, "config": res})
+
+
+@bp.route("/api/projects/<proposal_id>/maker-links", methods=["GET", "POST"])
+def api_projects_maker_links(proposal_id: str):
+    proj = load_proposal(proposal_id)
+    if proj is None:
+        return jsonify({"error": "Not found"}), 404
+    if request.method == "GET":
+        return jsonify({"links": maker_sites.get_project_maker_links(proposal_id)})
+    data = request.get_json() or {}
+    ok, res = maker_sites.add_project_maker_link(
+        proposal_id,
+        site_id=str(data.get("site_id") or data.get("site") or ""),
+        url=str(data.get("url") or ""),
+        external_id=str(data.get("external_id") or ""),
+        revision=str(data.get("revision") or ""),
+        notes=str(data.get("notes") or ""),
+    )
+    if not ok:
+        return jsonify({"success": False, "error": res}), 400
+    return jsonify({"success": True, "link": res}), 201
+
+
+@bp.route("/api/projects/<proposal_id>/maker-links/<link_id>", methods=["DELETE"])
+def api_projects_maker_links_delete(proposal_id: str, link_id: str):
+    proj = load_proposal(proposal_id)
+    if proj is None:
+        return jsonify({"error": "Not found"}), 404
+    if not maker_sites.delete_project_maker_link(proposal_id, link_id):
+        return jsonify({"error": "Link not found"}), 404
+    return jsonify({"success": True})
+
+
+@bp.route("/api/projects/<proposal_id>/upload-to", methods=["POST"])
+def api_projects_upload_to(proposal_id: str):
+    """Build native CAD/PCB export artifact for a maker site and return download + upload URLs."""
+    proj = load_proposal(proposal_id)
+    if proj is None:
+        return jsonify({"error": "Not found"}), 404
+    data = request.get_json(silent=True) or {}
+    site_id = (request.args.get("site") or data.get("site") or data.get("site_id") or "").strip()
+    if not site_id:
+        return jsonify({"success": False, "error": "site required (e.g. jlcpcb, pcbway, oshpark, printables, thingiverse, thangs)"}), 400
+    ok, res = maker_sites.prepare_upload_package(proj, site_id, conn=get_db())
+    if not ok:
+        return jsonify({"success": False, "error": res}), 400
+    return jsonify({"success": True, **res})

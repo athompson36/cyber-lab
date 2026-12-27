@@ -1,0 +1,10 @@
+# Cyber-Lab isolated CAD container (OpenSCAD + headless STL/3MF/OBJ rendering)
+# Build: docker build -t cad-lab -f docker/Dockerfile.cad-lab .
+FROM debian:bookworm-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    openscad python3 python3-pip xvfb libgl1-mesa-dri ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workspace
+ENTRYPOINT ["xvfb-run", "-a", "openscad"]

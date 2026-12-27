@@ -68,18 +68,18 @@
 
 ---
 
-## Roadmap Phase 4: PCB & 3D Design Stack (P2–P3) — ⬜ NEXT
+## Roadmap Phase 4: PCB & 3D Design Stack (P2–P3) — ✅ DONE (2026-12-27)
 
 | # | Task | Status |
 |---|------|--------|
-| 4.1 | Part dimensions in catalog + `design_context/` injection into AI `DESIGN:` (`placements`, `enclosure_params`) | ⬜ |
-| 4.2 | Three.js interactive primitive 3D mockup viewer in Project Planning | ⬜ |
-| 4.3 | Containerized OpenSCAD/CadQuery (STL/STEP/3MF/OBJ) and KiCad (Gerber/netlist) exporters | ⬜ |
-| 4.4 | Maker-site links & upload workflow (JLCPCB, PCBWay, OSHPark, Printables, Thingiverse, Thangs) | ⬜ |
+| 4.1 | Part dimensions (`length_mm`/`width_mm`/`height_mm`/`footprint`/`mounting`) in `controllers.yaml`/`sbcs.yaml` + `design_context/` injection into AI `DESIGN:` (`placements`, `enclosure_params`, `pcb_outline`) | ✅ |
+| 4.2 | Three.js interactive primitive 3D assembly & enclosure mockup viewer (walls, lid, cutouts, standoffs, green PCB, BOM parts, Wireframe/Lid/Explode/Reset controls) | ✅ |
+| 4.3 | Pure-Python + containerized (`Dockerfile.cad-lab`, `Dockerfile.kicad-lab`) OpenSCAD/STL/3MF/OBJ/STEP and KiCad/Netlist/RS-274X Gerber exporters (`services/cad_exporter.py`) | ✅ |
+| 4.4 | Maker-site links, masked account credentials, & upload packaging workflow for JLCPCB, PCBWay, OSHPark, Printables, Thingiverse, Thangs (`services/maker_sites.py`) | ✅ |
 
 ---
 
-## Roadmap Phase 5: EDU Teacher Module, Specialized Toolchains & Native Clients (P3–P4)
+## Roadmap Phase 5: EDU Teacher Module, Specialized Toolchains & Native Clients (P3–P4) — ⬜ NEXT
 
 | # | Task | Status |
 |---|------|--------|

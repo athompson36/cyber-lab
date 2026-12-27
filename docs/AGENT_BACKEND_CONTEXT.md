@@ -8,7 +8,7 @@
 
 - **App:** [inventory/app/app.py](../inventory/app/app.py) (`create_app()` factory). Run locally from **repo root:** `python inventory/app/app.py` (port **5050**), or in production via `gunicorn -c inventory/app/gunicorn.conf.py app:app`.
 - **Blueprints (`inventory/app/routes/`):** `inventory`, `settings`, `docker`, `workspace`, `devices`, `config_wizard`, `maps`, `debug`, `flash`, `fleet`, `ota`, `voice`, `projection`, `projects`.
-- **Services (`inventory/app/services/`):** `db` (request-scoped SQLite via `g` + `teardown_appcontext`), `inventory_store` (bidirectional YAML ↔ SQLite sync), `fleet_store` (PostgreSQL 16 / SQLite dual-backend lifecycle store + Redis check), `registry_service` (validated unified device/firmware/RF loader), `ota_service` (beta/stable channels, SHA-256 manifests, promote & rollback), `voice_router` (`"Computer"` wake-word intent engine + Redis pub/sub), `projection_service` (pure-Python 3×3 camera→projector homography + desk annotations), `ai_client`, `docker_ops` (allowlisted lab containers), `workspace_state` (async `VisionBroadcaster` + inventory matching + persisted procedures), `build_jobs` (async SSE container builds).
+- **Services (`inventory/app/services/`):** `db` (request-scoped SQLite via `g` + `teardown_appcontext`), `inventory_store` (bidirectional YAML ↔ SQLite sync), `fleet_store` (PostgreSQL 16 / SQLite dual-backend lifecycle store + Redis check), `registry_service` (validated unified device/firmware/RF loader), `ota_service` (beta/stable channels, SHA-256 manifests, promote & rollback), `voice_router` (`"Computer"` wake-word intent engine + Redis pub/sub), `projection_service` (pure-Python 3×3 camera→projector homography + desk annotations), `cad_exporter` (dimension resolution + SCAD/STL/3MF/OBJ/STEP + KiCad/Gerber/Netlist), `maker_sites` (6-site maker upload & revision links), `ai_client`, `docker_ops` (allowlisted lab containers), `workspace_state` (async `VisionBroadcaster` + inventory matching + persisted procedures), `build_jobs` (async SSE container builds).
 - **Config:** [inventory/app/config.py](../inventory/app/config.py) — REPO_ROOT, DB path, path_settings, AI settings, FLASH_DEVICES, PROJECT_PROPOSALS_DIR, BUILD_CONFIG, optional `CYBER_LAB_API_TOKEN`.
 - **REPO_ROOT:** From env `REPO_ROOT` or parent of `inventory/app`. Used for DB path, artifacts, docs, scripts.
 
@@ -85,7 +85,13 @@
 | GET    | /api/projects/<id>/export/pinout | CSV. |
 | GET    | /api/projects/<id>/export/wiring | CSV. |
 | GET    | /api/projects/<id>/export/schematic | Markdown. |
-| GET    | /api/projects/<id>/export/enclosure | Markdown. |
+| GET    | /api/projects/<id>/export/enclosure | Export enclosure (`?format=md|scad|stl|obj|3mf|step`, default `md`). |
+| GET    | /api/projects/<id>/export/pcb | Export PCB package (`?format=gerber|kicad|netlist`, default `gerber`). |
+| GET    | /api/projects/<id>/geometry | Resolved 3D `enclosure_params`, `pcb_outline`, and placed BOM parts. |
+| GET    | /api/maker-sites | List supported PCB/3D maker sites with masked account status. |
+| POST   | /api/maker-sites/<site_id>/config | Store optional username/token in `artifacts/maker_sites.json`. |
+| GET/POST/DELETE | /api/projects/<id>/maker-links[/<link_id>] | Manage published project URLs and revision links. |
+| POST   | /api/projects/<id>/upload-to | Package site-specific Gerber/3MF/STL export and return download + upload URLs. |
 | POST   | /api/projects/ai | Body: message, project_id?. Returns reply, suggested_bom, suggested_design. |
 | POST   | /api/projects/ai/stream | Same; SSE stream. |
 

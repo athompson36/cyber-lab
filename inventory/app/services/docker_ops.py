@@ -7,11 +7,14 @@ from config import REPO_ROOT
 
 DOCKER_LAB_NAMES = {
     "cyber-lab-web",
+    "cyber-lab-voice",
     "app-inventory",
     "inventory-app",
     "cyber-lab-mcp",
     "platformio-lab",
     "esp-idf-lab",
+    "cad-lab",
+    "kicad-lab",
     "inventory",
     "mcp",
     "platformio",
@@ -52,7 +55,7 @@ def docker_images() -> list[str]:
         if out.returncode != 0:
             return []
         all_images = [line.strip() for line in out.stdout.strip().splitlines() if line.strip()]
-        wanted = {"cyber-lab-mcp", "cyber-lab-web", "inventory-app", "app-inventory", "platformio-lab", "esp-idf-lab"}
+        wanted = {"cyber-lab-mcp", "cyber-lab-web", "cyber-lab-voice", "inventory-app", "app-inventory", "platformio-lab", "esp-idf-lab", "cad-lab", "kicad-lab"}
         return [img for img in all_images if img.split(":")[0] in wanted]
     except Exception:
         return []

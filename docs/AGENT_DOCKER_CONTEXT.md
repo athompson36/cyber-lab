@@ -25,6 +25,8 @@
 | inventory-app / app-inventory | Legacy names for the same web app (backward compatible). |
 | platformio-lab   | PlatformIO build image for firmware. |
 | esp-idf-lab      | ESP-IDF v5 / LVGL build image (Lumari Watch). |
+| cad-lab          | Headless OpenSCAD container (`docker/Dockerfile.cad-lab`) for 3D enclosure exports. |
+| kicad-lab        | Headless KiCad 8 CLI container (`docker/Dockerfile.kicad-lab`) for Gerber/STEP/BOM exports. |
 
 Backend filters `docker images` to these prefixes: `cyber-lab-mcp`, `cyber-lab-web`, `inventory-app`, `app-inventory`, `platformio-lab`. Containers are filtered by image name or container name containing "inventory", "cyber-lab", "platformio".
 

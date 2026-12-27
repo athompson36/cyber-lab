@@ -450,9 +450,12 @@
               </div>
             </div>
             <div class="project-hardware-block">
-              <h4>Wiring / netlist</h4>
+              <h4>Wiring / netlist &amp; PCB export</h4>
               <div class="project-hardware-actions">
-                <a id="btn-export-wiring" href="#" class="btn-link" download="wiring.csv">Export CSV</a>
+                <a id="btn-export-wiring" href="#" class="btn-link" download="wiring.csv">Wiring CSV</a>
+                <a id="btn-export-pcb-netlist" href="#" class="btn-link" download="pcb.net">Netlist .net</a>
+                <a id="btn-export-pcb-kicad" href="#" class="btn-link" download="kicad_project.zip">KiCad .zip</a>
+                <a id="btn-export-pcb-gerber" href="#" class="btn-link" download="pcb_gerber.zip">Gerber .zip</a>
               </div>
               <div class="project-bom-table-wrap">
                 <table class="project-bom-table" id="project-wiring-table">
@@ -471,23 +474,53 @@
             <div class="project-hardware-block project-hardware-full">
               <h4>Enclosure / CAD (3D print)</h4>
               <div class="project-hardware-actions">
-                <a id="btn-export-enclosure" href="#" class="btn-link" download="enclosure.md">Export .md</a>
+                <a id="btn-export-enclosure" href="#" class="btn-link" download="enclosure.md">Notes .md</a>
+                <a id="btn-export-enclosure-scad" href="#" class="btn-link" download="enclosure.scad">OpenSCAD .scad</a>
+                <a id="btn-export-enclosure-stl" href="#" class="btn-link" download="enclosure.stl">STL</a>
+                <a id="btn-export-enclosure-3mf" href="#" class="btn-link" download="enclosure.3mf">3MF</a>
+                <a id="btn-export-enclosure-obj" href="#" class="btn-link" download="enclosure.obj">OBJ</a>
+                <a id="btn-export-enclosure-step" href="#" class="btn-link" download="enclosure.step">STEP</a>
               </div>
               <pre id="project-enclosure-text" class="project-notes-pre"></pre>
             </div>
             <div class="project-hardware-block project-hardware-full project-design-preview-block">
               <h4>PCB design preview</h4>
-              <p class="project-preview-caption">Board outline and component placement from pinout and wiring. Export pinout/wiring as CSV for KiCad or other EDA.</p>
+              <p class="project-preview-caption">Board outline, placed component footprints, and netlist ratsnest. Export Gerber ZIP or KiCad project above.</p>
               <div class="project-preview-wrap project-preview-pcb-wrap">
                 <canvas id="project-pcb-preview" class="project-preview-canvas" width="400" height="280" aria-label="PCB layout preview"></canvas>
               </div>
             </div>
             <div class="project-hardware-block project-hardware-full project-design-preview-block">
-              <h4>3D print design preview</h4>
-              <p class="project-preview-caption">Enclosure box from design notes (e.g. 80×60×30 mm). Drag to rotate, scroll to zoom.</p>
+              <h4>3D assembly &amp; enclosure mockup</h4>
+              <div class="project-hardware-actions" id="project-3d-controls">
+                <button type="button" id="btn-3d-wireframe" class="btn-refresh">Wireframe</button>
+                <button type="button" id="btn-3d-lid" class="btn-refresh">Toggle lid</button>
+                <button type="button" id="btn-3d-explode" class="btn-refresh">Explode view</button>
+                <button type="button" id="btn-3d-reset" class="btn-refresh">Reset camera</button>
+                <span id="project-3d-dims" class="flash-status" aria-live="polite"></span>
+              </div>
+              <p class="project-preview-caption">Interactive Three.js assembly: translucent enclosure, lid, cutouts, standoffs, green PCB, and placed BOM parts. Drag to orbit, scroll to zoom.</p>
               <div class="project-preview-wrap project-preview-3d-wrap">
                 <div id="project-3d-preview" class="project-preview-3d" aria-label="3D enclosure preview"></div>
               </div>
+            </div>
+            <div class="project-hardware-block project-hardware-full" id="project-maker-sites-block">
+              <h4>Maker sites — fabrication &amp; 3D upload</h4>
+              <div class="project-hardware-actions">
+                <select id="project-maker-site-select" aria-label="Select maker site">
+                  <option value="jlcpcb">JLCPCB (PCB Gerber)</option>
+                  <option value="pcbway">PCBWay (PCB Gerber)</option>
+                  <option value="oshpark">OSH Park (PCB Gerber)</option>
+                  <option value="printables">Printables (3D 3MF)</option>
+                  <option value="thingiverse">Thingiverse (3D STL)</option>
+                  <option value="thangs">Thangs (3D STL)</option>
+                </select>
+                <button type="button" id="btn-maker-prepare" class="btn-refresh">Prepare export &amp; upload</button>
+                <input type="url" id="project-maker-link-url" placeholder="Paste published project URL (https://…)" autocomplete="off" style="min-width:220px;">
+                <button type="button" id="btn-maker-save-link" class="btn-refresh">Save link</button>
+              </div>
+              <div id="project-maker-status" class="flash-status" aria-live="polite"></div>
+              <div id="project-maker-links-list" class="project-maker-links-list"></div>
             </div>
           </div>
         </div>

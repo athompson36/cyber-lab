@@ -19,6 +19,11 @@ items:
       power_v: "6.0–8.4 (2S LiPo), 5 (USB-C)"
       gpio_pins: "Various; see devices/t_beam_1w"
       wireless: "LoRa, BLE, WiFi"
+      length_mm: 100.0
+      width_mm: 33.0
+      height_mm: 18.0
+      footprint: "LILYGO-TBEAM-1W"
+      mounting: standoff
     datasheet_url: https://github.com/LilyGO/LilyGo-T-Beam
     notes: "GPIO 40 must be HIGH before radio init. 22 dBm max TX; PA ramp ≥800 µs."
     used_in: [lora_mesh, t_beam_1w]
@@ -37,6 +42,11 @@ items:
       interfaces: "USB-UART, 30+ GPIO, I2C, SPI, ADC, DAC"
       power_v: 3.3
       wireless: "WiFi, BLE"
+      length_mm: 54.4
+      width_mm: 27.9
+      height_mm: 13.0
+      footprint: "ESP32-DEVKITC-38P"
+      mounting: pcb
     datasheet_url: https://docs.espressif.com/projects/esp-idf/en/latest/esp32/hw-reference/esp32/get-started-devkitc.html
     used_in: [env_sensor_array, midi_controller]
     tags: [esp32, wifi, ble]
@@ -55,6 +65,11 @@ items:
       power_v: 5
       power_a: 0.05
       gpio_pins: 14
+      length_mm: 68.6
+      width_mm: 53.4
+      height_mm: 15.0
+      footprint: "ARDUINO-UNO-R3"
+      mounting: standoff
     datasheet_url: https://docs.arduino.cc/hardware/uno-rev3
     used_in: []
     tags: [arduino, avr, 5v]
@@ -72,6 +87,11 @@ items:
       interfaces: "USB, 40+ GPIO, I2C, SPI, UART, ADC, DAC, PWM"
       power_v: "3.3 (from USB 5V)"
       gpio_pins: 40
+      length_mm: 35.6
+      width_mm: 17.8
+      height_mm: 4.5
+      footprint: "TEENSY-4.0"
+      mounting: pcb
     datasheet_url: https://www.pjrc.com/store/teensy40.html
     notes: "Used in Maschine MK2 mod and MIDI controller concepts."
     used_in: [maschine_mk2_mod, midi_controller]
@@ -90,6 +110,11 @@ items:
       interfaces: "USB, 34 GPIO, I2C, SPI, UART, ADC"
       power_v: "3.3"
       gpio_pins: 34
+      length_mm: 35.6
+      width_mm: 17.8
+      height_mm: 4.5
+      footprint: "TEENSY-3.2"
+      mounting: pcb
     datasheet_url: https://www.pjrc.com/store/teensy32.html
     used_in: []
     tags: [teensy, arm, 3.3v]
@@ -108,6 +133,11 @@ items:
       power_v: "3.3 (from USB 5V)"
       gpio_pins: 55
       wireless: "Optional (add-on)"
+      length_mm: 61.0
+      width_mm: 17.8
+      height_mm: 4.5
+      footprint: "TEENSY-4.1"
+      mounting: pcb
     datasheet_url: https://www.pjrc.com/store/teensy41.html
     notes: "Larger form factor than 4.0; built-in Ethernet and SD."
     used_in: [maschine_mk2_mod, midi_controller]
@@ -136,6 +166,11 @@ items:
       compatible: "Teensy 3.2, 3.5, 3.6, 4.0, 4.1"
       codec: SGTL5000
       interfaces: "Line in/out, headphone, I2S, S/PDIF"
+      length_mm: 38.0
+      width_mm: 35.6
+      height_mm: 10.0
+      footprint: "TEENSY-AUDIO-SHIELD-D"
+      mounting: pcb
     datasheet_url: https://www.pjrc.com/store/teensy3_audio.html
     used_in: [digital_mixer, midi_controller]
     tags: [teensy, audio, sgtl5000]
@@ -153,6 +188,11 @@ items:
       interfaces: "USB, 15 GPIO, I2C, SPI, UART"
       power_v: 5
       wireless: "WiFi 2.4 GHz"
+      length_mm: 42.9
+      width_mm: 26.4
+      height_mm: 9.0
+      footprint: "ONION-OMEGA2-PLUS"
+      mounting: pcb
     datasheet_url: https://docs.onion.io/omega2-docs/
     notes: "Linux SBC; compact IoT board."
     used_in: []

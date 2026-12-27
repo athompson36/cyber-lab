@@ -1,0 +1,6 @@
+# Cyber-Lab isolated EDA container (KiCad headless CLI for Gerber / STEP / BOM exports)
+# Build: docker build -t kicad-lab -f docker/Dockerfile.kicad-lab .
+FROM kicad/kicad:8.0
+
+WORKDIR /workspace
+ENTRYPOINT ["kicad-cli"]
