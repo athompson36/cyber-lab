@@ -180,6 +180,7 @@ INCLUDE_DIRS = [
     "modules/edu",
     "cyberdeck_cli",
     "devices",
+    "registry",
     "design_context",
     "regions",
     "scripts/schema",

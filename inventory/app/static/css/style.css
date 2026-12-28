@@ -1,5 +1,5 @@
-/* Cyber-Lab Stylesheet — Modular Partials */
-@import url("./partials/base.css");
-@import url("./partials/panels.css");
-@import url("./partials/wizards.css");
-@import url("./partials/previews.css");
+/* Cyber Lab. Colors live in partials/base.css and nowhere else. */
+@import url("partials/base.css");
+@import url("partials/controls.css");
+@import url("partials/rooms.css");
+@import url("partials/phone.css");

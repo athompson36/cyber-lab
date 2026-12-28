@@ -1,11 +1,11 @@
 {
-  "name": "Cyber-Lab",
-  "short_name": "Cyber-Lab",
+  "name": "Cyber Lab",
+  "short_name": "Cyber Lab",
   "description": "Cyber-Lab — embedded firmware, hardware inventory, flash, workspace AI, and project planning",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0f1419",
-  "theme_color": "#1a2332",
+  "background_color": "#0f1113",
+  "theme_color": "#0f1113",
   "orientation": "any",
   "icons": [
     {

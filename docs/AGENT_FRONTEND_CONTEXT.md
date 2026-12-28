@@ -1,87 +1,43 @@
-# Agent Frontend Context — Tabs, Panels & UI Guidance
+# Agent Frontend Context: Rooms, Screens & UI Guidance
 
-**Purpose:** Guidance for the inventory web UI: tabs, main panels, API usage from the frontend, and what is acceptable when advising or implementing UI changes.
-
----
+**Purpose:** Guidance for the Cyber Lab web UI: where things are, which API each screen uses, and how to add to it.
 
 ## 1. Entry & layout
 
-- **Single-page app:** [inventory/app/templates/index.html](../inventory/app/templates/index.html) (extends base.html). Main content: nav tabs + tab panels. Session storage key `inventory-app-tab` remembers last tab.
-- **Scripts:** [inventory/app/static/js/app.js](../inventory/app/static/js/app.js) (`<script type="module">`) bootstrapping 11 native ES modules under `inventory/app/static/js/modules/` (`utils`, `inventory`, `settings`, `docker`, `workspace`, `flash`, `device_config`, `debug`, `projects`, `setup_help`, `add_device`). **Styles:** [inventory/app/static/css/style.css](../inventory/app/static/css/style.css) importing 4 partials under `static/css/partials/` (`base`, `panels`, `wizards`, `previews`).
+- **Single page:** `inventory/app/templates/index.html` (extends `base.html`) holds only the frame: top bar (`#plug` shows the plugged-in board, `#find` opens Find or ask), the rail (`#rail`) and `#main`.
+- **Script:** `inventory/app/static/js/app.js` (`<script type="module">`) reads the address after `#/` and draws that screen into `#main`. Each screen is a module in `static/js/modules/` that exports `view(el, rest)` and may return a cleanup function.
+- **Styles:** `static/css/style.css` imports four partials: `base` (colors, type, frame), `controls` (buttons, fields, lists, dialogs), `rooms` (one-off pieces), `phone` (narrow screens). Colors are variables at the top of `base.css`.
 
----
+## 2. Where everything is
 
-## 2. Tabs (in order)
+| Address | Name on screen | Module | Main API |
+|---|---|---|---|
+| `#/boards` | Boards (opening screen) | `boards.js` | `/api/flash/ports`, `/api/fleet/flash-history` |
+| `#/boards/install` | Install software | `install.js` | `/api/flash/artifacts`, `/download-release`, `/backup`, `/flash` |
+| `#/boards/backups` | Backups, Put it back | `backups.js` | `/api/flash/backup`, `/restore`, `/file` |
+| `#/boards/build` | Build | `build.js` | `/api/flash/build/*`, `/patches` |
+| `#/boards/region` | Region and name | `region.js` | `/api/config-wizard/*` |
+| `#/boards/watch` | Watch it run (serial messages) | `watch.js` | `/api/debug/serial/*`, `/api/fleet/inspect` |
+| `#/boards/wake` | Wake up a board (BOOT and RESET) | `boards.js` | `/api/flash/ports?detect=1` |
+| `#/boards/add` | Add a board | `add_board.js` | `/api/devices/*` |
+| `#/bench` | Bench (camera, steps, voice) | `bench.js` | `/api/workspace/*`, `/api/projection/*` |
+| `#/parts` | Parts | `parts.js` | `/api/items` |
+| `#/projects/<id>/<tab>` | Projects: Plan, Parts, Wiring, Case and board, Make it | `projects.js`, `case3d.js` | `/api/projects/*` |
+| `#/class` | Class | `classroom.js` | `/api/edu/*` |
+| `#/settings/<page>` | Settings: The assistant, Voice, Bench camera, This server, Updates, Class | `settings.js` | `/api/settings/*`, `/api/docker/*`, `/api/voice/*` |
 
-| Tab ID       | Label          | Panel ID        | Purpose |
-|-------------|----------------|-----------------|---------|
-| search      | Search         | panel-search    | Search bar, category filter, AI query input, results count, inventory table. |
-| settings    | AI settings    | panel-settings  | AI API key, model, base URL; Paths (Docker, frontend, backend, database, MCP). |
-| docker      | Docker & tools | panel-docker    | Docker status, containers table (name, image, state, status, actions: start/stop/restart), tools list. |
-| flash       | Backup / Flash | panel-flash     | Port/device select, Backup (type), Restore (file), Flash (file). Refresh & detect devices. |
-| projects    | Project planning| panel-projects | Project select, title/description, AI chat, BOM table, hardware (pinout, wiring, schematic, enclosure), save. |
-| inventory   | Inventory      | panel-inventory| Results count and full items table (same data as search results). |
-| setup-help  | Setup help     | panel-setup-help| Chat with setup context (wizards, acceptability). |
-| add-device  | Add device     | panel-add-device| Device wizard: vendor/search, expandable device list, form (ID, name, MCU, datasheet, schematic, firmware repos); creates `devices/<id>/` and registry. |
+Find or ask opens from the top bar on every screen (`ask.js`).
 
-Tab buttons: `.tab-btn`, `data-tab="<id>"`, `id="tab-btn-<id>"`. Panels: `.tab-panel`, `id="panel-<id>"`. Switch with `switchTab(tabId)`; only one panel visible.
+## 3. Shared pieces
 
----
+- `state.js`: which board is plugged in (`lab`, `plugged()`). Boards are remembered by hardware number (MAC), never by port.
+- `work.js`: anything that reads or writes a board goes through `run()`. It runs one job at a time, checks the board hasn't been swapped, and stops if a step fails.
+- `ui.js`: buttons, rows, fields, dialogs, `bind()` (buttons carry `data-do`), `sure()` for "are you sure?".
+- `utils.js`: `html` escapes every value by default; `api()` throws a readable error; `stream()` reads SSE.
+- `words.js`: plain names for boards, software, jobs and errors.
 
-## 3. Key elements & API usage
+## 4. Adding to it
 
-### Search
-
-- `#search`, `#category`, `#btn-search` → GET `/api/items?q=...&category=...&limit=500`. Results in `#tbody`, count in `#results-count`.
-- `#ai-query`, `#btn-ai` → POST `/api/ai/query` or stream via `/api/ai/query/stream`; answer in `#ai-answer`.
-
-### Settings
-
-- AI: `#settings-api-key`, `#settings-model`, `#settings-base-url`, `#btn-settings-save` → GET/POST `/api/settings/ai`.
-- Paths: `#settings-docker-container`, `#settings-frontend-path`, `#settings-backend-path`, `#settings-database-path`, `#settings-mcp-server-path`, `#btn-settings-paths-save` → GET/POST `/api/settings/paths`.
-
-### Docker
-
-- `#docker-status` — filled from GET `/api/docker/status`.
-- `#docker-containers-table` (tbody `#docker-containers-tbody`) — GET `/api/docker/containers`; actions POST `/api/docker/containers/<id>/<action>` (start/stop/restart).
-- `#docker-tools` — GET `/api/docker/tools` (tools list).
-
-### Flash
-
-- `#flash-port`, `#flash-device` — GET `/api/flash/ports` (optional ?detect=1), GET `/api/flash/devices`. Backup: POST `/api/flash/backup`. Restore: POST `/api/flash/restore`. Flash: POST `/api/flash/flash`. Dropdowns for files from GET `/api/flash/artifacts`.
-
-### Project planning
-
-- `#project-select`, `#project-title`, `#project-description`, `#project-messages`, `#project-message`, `#btn-project-send` → GET/POST/PUT `/api/projects`, POST `/api/projects/ai/stream`. BOM table `#project-bom-tbody`; design tables and pre blocks for pinout, wiring, schematic, enclosure. Save → PUT project; exports → GET `/api/projects/<id>/bom/digikey` etc.
-
-### Setup help
-
-- `#setup-help-messages`, `#setup-help-message`, `#btn-setup-help-send` → POST `/api/setup/chat` with `message` and `history`. Renders user/assistant bubbles (reuses `.project-messages`, `.project-msg`).
-
-### Add device
-
-- `#device-wizard-vendor`, `#device-wizard-search` → GET `/api/devices/catalog?vendor=&q=`. List in `#device-wizard-list` (grouped by vendor, expandable). Form: `#device-form-id`, `#device-form-name`, `#device-form-mcu`, `#device-form-datasheet`, `#device-form-schematic`, `#device-form-firmware-repos` (.device-form-repo), `#device-form-submit` → POST `/api/devices/scaffold` with device_id, name, vendor, mcu, doc_links.
-
-### Inventory (table)
-
-- Same `#tbody` and `#results-count` as search; table `#inventory-table`. Data loaded when search runs or when switching to Inventory with existing results.
-
-### Detail panel
-
-- `#detail-panel`, `#detail-content`, `#close-detail` — overlay for item detail (e.g. row click). Can load GET `/api/items/<id>` for full item.
-
----
-
-## 4. Acceptable patterns
-
-- **Tabs:** Add new tab by adding a `.tab-btn` and a `.tab-panel` with matching `data-tab` and `id="panel-<id>"`. Ensure `switchTab` and session storage handle the new id.
-- **API:** All API base is relative (same origin). Use fetch with JSON for POST/PUT; for SSE use `response.body.getReader()` and parse `data: ` lines.
-- **IDs:** Keep existing element IDs when adding features so existing listeners and CSS still apply. Use existing classes (e.g. `.project-messages`) for consistency.
-
----
-
-## 5. When to use this context
-
-- User asks **where something is in the UI** (which tab, which panel) or **how to add a new tab/panel**.
-- Implementing **new UI** that calls existing APIs — use the same fetch/error/success patterns as in app.js.
-- Guidance on **Docker & tools** UI (status, container actions), **Flash** UI (ports, backup/restore/flash), **Setup help** chat, or **Project planning** flow.
+- New screen: export `view(el, rest)` from a module, add it to `SCREENS` in `app.js`, and add the file to the list in `static/sw.js` (and raise its `CACHE` version).
+- Anything that replaces or deletes something asks first with `sure()`.
+- Buttons are at least 44 px. Check at 390 px wide as well.

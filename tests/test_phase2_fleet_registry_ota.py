@@ -22,6 +22,8 @@ class TestPhase2InfrastructureAndScripts(unittest.TestCase):
     """Verify Phase 2.1/2.2/2.5 scripts, Docker Compose, Dockerfile, and upstream checker."""
 
     def test_generate_fs_dev_override_dry_run(self):
+        if os.name == "nt":
+            self.skipTest("POSIX shell script generate-fs-dev-override.sh is Linux/macOS only")
         script = REPO_ROOT / "scripts" / "generate-fs-dev-override.sh"
         self.assertTrue(script.is_file())
         proc = subprocess.run(

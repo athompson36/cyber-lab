@@ -279,7 +279,7 @@ def route_voice_command(
             reply = "No USB serial boards are currently detected. Connect a board via USB and try again."
         else:
             port_names = ", ".join(p.get("port", "") for p in ports[:3])
-            reply = f"Detected {len(ports)} serial port{'s' if len(ports) != 1 else ''}: {port_names}. Open the Flash tab or run Inspect to verify the chip."
+            reply = f"Detected {len(ports)} serial port{'s' if len(ports) != 1 else ''}: {port_names}. Open Boards to see which board it is."
 
     # 6. OTA channels
     elif "ota" in low or "release channel" in low or "stable firmware" in low:
@@ -302,7 +302,7 @@ def route_voice_command(
         latest_analytics = edu_reporting.compute_assignment_analytics(assignments[0]["id"]) if assignments else None
         data = {"assignment_count": len(assignments), "pending_reviews": pending_total, "latest_analytics": latest_analytics}
         if not assignments:
-            reply = "No EDU assignments are created yet. Open the EDU Grading tab to create an assignment and scan submissions."
+            reply = "No EDU assignments are created yet. Open Class to make one and add papers."
         elif latest_analytics:
             reply = (
                 f"Latest assignment '{latest_analytics['title']}' has {latest_analytics['submission_count']} submissions "

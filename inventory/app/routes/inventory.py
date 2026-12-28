@@ -12,7 +12,7 @@ from device_ops import add_bom_row_to_inventory
 from project_ops import load_proposal
 from services.ai_client import device_context_block_for_ai, get_openai_client, sse_event
 from services.db import get_db, keyword_match_query, row_to_item
-from services.inventory_store import sync_db_from_yaml, sync_item_to_yaml
+from services.inventory_store import add_item_to_yaml_and_db, sync_db_from_yaml, sync_item_to_yaml
 from updates import get_updates
 
 bp = Blueprint("inventory", __name__)
@@ -61,6 +61,31 @@ def list_items():
     items = [row_to_item(r) for r in rows]
     total = conn.execute(f"SELECT COUNT(*) FROM items{where_sql}", where_params).fetchone()[0]
     return jsonify({"items": items, "total": total})
+
+
+@bp.route("/api/items", methods=["POST"])
+def create_item():
+    """Add a part to inventory/items/<category>.yaml and SQLite (the Parts screen's "Add a part")."""
+    data = request.get_json(silent=True) or {}
+    name = str(data.get("name") or "").strip()
+    if not name:
+        return jsonify({"error": "A name is needed."}), 400
+    try:
+        quantity = max(0, int(data.get("quantity", 1)))
+    except (TypeError, ValueError):
+        return jsonify({"error": "How many must be a whole number."}), 400
+    text = {k: str(data.get(k) or "").strip() for k in ("manufacturer", "part_number", "model", "location", "datasheet_url", "notes")}
+    ok, message, item_id = add_item_to_yaml_and_db(
+        item_id=None,
+        name=name,
+        category=str(data.get("category") or "component"),
+        quantity=quantity,
+        unique_suffix=True,
+        **text,
+    )
+    if not ok:
+        return jsonify({"error": message}), 400
+    return jsonify({"success": True, "id": item_id}), 201
 
 
 @bp.route("/api/items/manufacturers")

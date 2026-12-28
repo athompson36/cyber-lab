@@ -9,7 +9,7 @@ import time
 from flask import Blueprint, Response, jsonify, request, send_file, stream_with_context
 
 import config as config_module
-from debug_ops import serial_is_active, serial_stop
+from debug_ops import serial_get_buffer, serial_is_active, serial_stop
 import flash_ops
 from services import build_jobs, fleet_store
 
@@ -55,7 +55,7 @@ def _flash_error_message(raw: str) -> str:
     s = s.replace("\r", " ").replace("\n", " ").strip()
     low = s.lower()
     if "port is busy" in low or "resource temporarily unavailable" in low or "could not exclusively lock" in low:
-        return "Port is busy or in use. Close Serial Monitor (Debug tab) and any other app using the port, then try again."
+        return "Port is busy or in use. Stop watching the board and close any other app using the port, then try again."
     if "no serial data received" in low or "failed to connect" in low:
         return "Could not connect to device. Put the board in bootloader mode (hold BOOT, press RESET, release BOOT), then try again. Also try Refresh & detect devices — the port may have changed."
     if ("could not open" in low or "doesn't exist" in low or "no such file" in low) and "port" in low:
@@ -88,19 +88,6 @@ def _resolve_safe_flash_bin_path(path_arg: str) -> str | None:
     return full if os.path.isfile(full) else None
 
 
-def _flash_addr_from_path(path_arg: str) -> str:
-    """Infer write address from path so UI matches scripts/flash.sh behavior."""
-    if not path_arg:
-        return "0x0"
-    p = path_arg.lower()
-    base = os.path.basename(p)
-    if "firmware.factory.bin" in p or "merged" in base or "backup_" in p:
-        return "0x0"
-    if base == "firmware.bin" and ("artifacts" in p or "artifact" in p):
-        return "0x10000"
-    return "0x0"
-
-
 @bp.route("/api/flash/ports")
 def api_flash_ports():
     """List serial ports. Query ?detect=1 to auto-detect chip on each port."""
@@ -109,6 +96,10 @@ def api_flash_ports():
             ports = flash_ops.list_serial_ports_with_detection(timeout_per_port=4)
         else:
             ports = flash_ops.list_serial_ports()
+            # A board that's being watched can't be asked who it is, but it hasn't left since it last answered.
+            if serial_is_active():
+                watched = serial_get_buffer()[1]
+                ports = [{**p, "mac": flash_ops.last_mac(p["port"])} if p["port"] == watched else p for p in ports]
         payload: dict = {"ports": ports}
         if config_module.REPO_ROOT == "/workspace" and not ports:
             payload["in_container_no_usb"] = True
@@ -180,6 +171,7 @@ def _parse_build_request_params(data: dict) -> dict:
         "flash_after": bool(data.get("flash_after")),
         "port": (data.get("port") or "").strip(),
         "flash_device_id": (data.get("flash_device_id") or data.get("device_id") or "").strip(),
+        "expected_mac": (data.get("expected_mac") or "").strip().lower(),
     }
 
 
@@ -205,7 +197,25 @@ def api_flash_build():
             abs_path = os.path.join(config_module.REPO_ROOT, path_or_err)
             if not os.path.isfile(abs_path):
                 return jsonify({"success": True, "path": path_or_err, "error": "Built but flash file not found"}), 500
-            flashed_ok, flash_msg = flash_ops.flash_firmware(params["port"], params["flash_device_id"], abs_path)
+            if params["expected_mac"]:
+                flash_ops.detect_chip_on_port(params["port"], timeout=5)
+                actual_mac = (flash_ops.last_mac(params["port"]) or "").lower()
+                if not actual_mac or actual_mac != params["expected_mac"]:
+                    return jsonify({
+                        "success": True,
+                        "path": path_or_err,
+                        "flashed": False,
+                        "flash_error": f"Different board detected on {params['port']} (expected MAC {params['expected_mac']}, got {actual_mac or 'none'}); flashing cancelled for safety.",
+                    })
+            inferred_addr = flash_ops.flash_addr_from_contents(abs_path)
+            if not inferred_addr:
+                return jsonify({
+                    "success": True,
+                    "path": path_or_err,
+                    "flashed": False,
+                    "flash_error": "Built file does not look like a valid ESP32 firmware image; refusing to overwrite bootloader at 0x0.",
+                })
+            flashed_ok, flash_msg = flash_ops.flash_firmware(params["port"], params["flash_device_id"], abs_path, inferred_addr)
             _safe_record_flash(
                 device_id=params["flash_device_id"],
                 firmware_id=params["firmware_id"],
@@ -350,6 +360,7 @@ def api_flash_restore():
     port = (request.form.get("port") or "").strip()
     device_id = (request.form.get("device_id") or "").strip()
     path_arg = (request.form.get("path") or "").strip()
+    addr = (request.form.get("addr") or "").strip()
     if not port or not device_id:
         return jsonify({"error": "port and device_id required"}), 400
     _release_port(port)
@@ -371,17 +382,21 @@ def api_flash_restore():
     else:
         return jsonify({"error": "Provide path or upload file"}), 400
     try:
-        ok, msg = flash_ops.restore_flash(port, device_id, bin_path)
+        if not addr:
+            addr = flash_ops.flash_addr_from_contents(bin_path) or ""
+        if not addr:
+            return jsonify({"success": False, "error": "File does not look like a valid ESP32 backup image (refusing to overwrite bootloader at 0x0)."}), 400
+        ok, msg = flash_ops.restore_flash(port, device_id, bin_path, addr)
         if not ok and msg and ("busy" in msg.lower() or "temporarily unavailable" in msg.lower() or "exclusively lock" in msg.lower()):
             alt = flash_ops.get_alternate_port(port)
             if alt:
                 _release_port(alt)
                 time.sleep(1.0)
-                ok, msg = flash_ops.restore_flash(alt, device_id, bin_path)
+                ok, msg = flash_ops.restore_flash(alt, device_id, bin_path, addr)
         _safe_record_flash(
             device_id=device_id,
             firmware_id=_infer_firmware_id(path_arg),
-            flash_method="restore",
+            flash_method=f"restore@{addr}",
             port=port,
             success=bool(ok),
             message=(msg or "Restore complete") if ok else _flash_error_message(msg),
@@ -403,10 +418,6 @@ def api_flash_flash():
     device_id = (request.form.get("device_id") or "").strip()
     path_arg = (request.form.get("path") or "").strip()
     addr = (request.form.get("addr") or "").strip()
-    if not addr and path_arg:
-        addr = _flash_addr_from_path(path_arg)
-    if not addr:
-        addr = "0x0"
     if not port or not device_id:
         return jsonify({"error": "port and device_id required"}), 400
     _release_port(port)
@@ -428,6 +439,10 @@ def api_flash_flash():
     else:
         return jsonify({"error": "Provide path or upload file"}), 400
     try:
+        if not addr:
+            addr = flash_ops.flash_addr_from_contents(bin_path) or ""
+        if not addr:
+            return jsonify({"success": False, "error": "File does not look like a valid ESP32 firmware image (refusing to overwrite bootloader at 0x0)."}), 400
         ok, msg = flash_ops.flash_firmware(port, device_id, bin_path, addr)
         if not ok and msg and ("busy" in msg.lower() or "temporarily unavailable" in msg.lower() or "exclusively lock" in msg.lower()):
             alt = flash_ops.get_alternate_port(port)

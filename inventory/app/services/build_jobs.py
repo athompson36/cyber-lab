@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 import config as config_module
-from flash_ops import build_firmware, flash_firmware
+from flash_ops import build_firmware, detect_chip_on_port, flash_addr_from_contents, flash_firmware, last_mac
 from services.ai_client import sse_event
 
 MAX_STORED_JOBS = 25
@@ -170,6 +170,7 @@ def start_build_job(
     flash_after: bool = False,
     port: str = "",
     flash_device_id: str = "",
+    expected_mac: str = "",
     prefer_container: bool = True,
 ) -> tuple[bool, BuildJob | str]:
     """Validate build target and spawn an asynchronous build job."""
@@ -227,23 +228,45 @@ def start_build_job(
                     flashed = False
                     flash_error = "Built artifact file not found for flashing"
                 else:
-                    f_ok, f_msg = flash_firmware(port, target_dev, abs_path)
-                    flashed = f_ok
-                    if not f_ok:
-                        flash_error = f_msg
-                    try:
-                        from services import fleet_store
-                        fleet_store.record_flash_event(
-                            device_id=target_dev,
-                            firmware_id=firmware_id,
-                            flash_method="async_build_and_flash",
-                            port=port,
-                            success=f_ok,
-                            message=f_msg or ("Flash complete" if f_ok else "Flash failed"),
-                        )
-                    except Exception:
-                        pass
-                    job.append_log("Flash complete." if f_ok else f"Flash failed: {f_msg}")
+                    # Verify the board wasn't swapped while building if we recorded its hardware MAC
+                    mac_ok = True
+                    want_mac = (expected_mac or "").strip().lower()
+                    if want_mac:
+                        detect_chip_on_port(port, timeout=5)
+                        actual_mac = (last_mac(port) or "").strip().lower()
+                        if not actual_mac or actual_mac != want_mac:
+                            mac_ok = False
+                            flashed = False
+                            flash_error = (
+                                f"Different board detected on {port} (expected MAC {want_mac}, "
+                                f"got {actual_mac or 'none'}); build saved, but flashing cancelled for safety."
+                            )
+                            job.append_log(f"Flash cancelled: {flash_error}")
+                    if mac_ok:
+                        inferred_addr = flash_addr_from_contents(abs_path)
+                        if not inferred_addr:
+                            flashed = False
+                            flash_error = "Built file does not look like a valid ESP32 firmware image; refusing to overwrite bootloader at 0x0."
+                            job.append_log(f"Flash cancelled: {flash_error}")
+                        else:
+                            # A program-only firmware.bin written at 0x0 would overwrite the bootloader.
+                            f_ok, f_msg = flash_firmware(port, target_dev, abs_path, inferred_addr)
+                            flashed = f_ok
+                            if not f_ok:
+                                flash_error = f_msg
+                            try:
+                                from services import fleet_store
+                                fleet_store.record_flash_event(
+                                    device_id=target_dev,
+                                    firmware_id=firmware_id,
+                                    flash_method=f"async_build_and_flash@{inferred_addr}",
+                                    port=port,
+                                    success=f_ok,
+                                    message=f_msg or ("Flash complete" if f_ok else "Flash failed"),
+                                )
+                            except Exception:
+                                pass
+                            job.append_log("Flash complete." if f_ok else f"Flash failed: {f_msg}")
 
             job.finish(
                 status="succeeded",

@@ -2,7 +2,9 @@
 
 Unified development environment for **ESP32**, **Arduino**, **Teensy**, **Raspberry Pi**, **Pine64**, and related hardware. **Local-first, containerized builds** — build inside containers; **flash and serial from host** (macOS) or from **fs-dev** when the stack is deployed there.
 
-**Primary production:** Run the full lab on **fs-dev (192.168.4.100)** — `./scripts/deploy-cyber-lab-to-fs-dev.sh` then open **http://192.168.4.100:5050**. All hardware (USB, webcam) is on fs-dev; Workspace and flash work in the browser. See [CONTEXT.md](CONTEXT.md) for philosophy and layout; [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md) for priorities.
+**Primary production:** Run the full lab on **fs-dev (192.168.4.100)** — `./scripts/deploy-cyber-lab-to-fs-dev.sh` then open **http://192.168.4.100:5050**. All hardware (USB, webcam) is on fs-dev; the web app organizes everything into **five rooms** (**Boards, Bench, Parts, Projects, Class**) plus **Settings**, **Find/Ask**, and the fullscreen **`/projection`** desk view. See [CONTEXT.md](CONTEXT.md) for philosophy and layout; [FEATURE_ROADMAP.md](FEATURE_ROADMAP.md) for priorities.
+
+**Security note:** When run directly via `python inventory/app/app.py`, the server binds to `127.0.0.1` by default (Docker / `fs-dev` bind to `0.0.0.0`, or set `CYBER_LAB_HOST_BIND=0.0.0.0`). Set `CYBER_LAB_API_TOKEN` to require an access key on changes; browsers can enter it in **Settings → This server → Server access key** (or when prompted on 401).
 
 **Prerequisites:** Docker (for builds), Python 3 (for inventory app and scripts), [esptool](https://docs.espressif.com/projects/esptool/) on PATH (for flashing on host). Optional: OpenAI API key for AI query and datasheet analysis in the inventory app. **CI:** GitHub Actions build MeshCore and Meshtastic for T-Beam 1W in container; artifacts only (no flash).
 

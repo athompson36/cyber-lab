@@ -107,8 +107,14 @@ class _StandardRestGradebookAdapter(GradebookAdapter):
             "student_id": submission.get("student_id"),
             "score": submission.get("total_score"),
             "max_score": submission.get("max_score"),
-            "mode": "queued_live" if ok_auth else "dry_run_confirmed",
-            "message": "Grade push confirmed & recorded." if ok_auth else f"Confirmed dry-run ({auth_msg}).",
+            "recorded_locally": True,
+            "external_api_sent": False,
+            "mode": "recorded_ready" if ok_auth else "dry_run_confirmed",
+            "message": (
+                f"Marked ready for {self.display_name} — saved locally; enter grade in {self.display_name} to publish."
+                if ok_auth
+                else f"Marked ready locally ({auth_msg}); enter grade in {self.display_name}."
+            ),
             "pushed_at": storage.utc_now(),
         }
         return True, receipt

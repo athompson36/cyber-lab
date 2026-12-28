@@ -174,19 +174,18 @@ def add_item_to_inventory(device_id, name, vendor="", mcu="", category="controll
 
 def add_bom_row_to_inventory(name, part_number=None, quantity=1, category="component"):
     """
-    Append a BOM row to inventory/items/<category>.yaml AND immediately upsert it into SQLite.
-    Generates unique slug id from name. Returns (success, message).
+    Increment an existing matching inventory part's quantity (by part_number or name),
+    or append a new BOM row to inventory/items/<category>.yaml and immediately upsert into SQLite.
+    Returns (success, message).
     """
-    from services.inventory_store import add_item_to_yaml_and_db
+    from services.inventory_store import add_or_increment_item_in_yaml_and_db
 
-    ok, msg, _ = add_item_to_yaml_and_db(
-        item_id=None,
+    ok, msg, _, _ = add_or_increment_item_in_yaml_and_db(
         name=(name or "").strip() or "item",
         category=category or "component",
         part_number=(part_number or "").strip() or None,
         quantity=int(quantity) if quantity is not None else 1,
         notes="Added from project BOM.",
-        unique_suffix=True,
     )
     return ok, msg
 

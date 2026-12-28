@@ -32,11 +32,32 @@ def parse_student_answers(ocr_text: str, rubric: list[dict[str, Any]]) -> dict[s
     return answers
 
 
+def _extract_numbers(text: str) -> list[float]:
+    """Extract numeric literals (integers/decimals) from text without merging adjacent words."""
+    nums: list[float] = []
+    for raw in re.findall(r"(?<![a-z0-9_.])-?\d+(?:\.\d+)?(?![a-z0-9_.])", (text or "").lower()):
+        try:
+            nums.append(float(raw))
+        except ValueError:
+            continue
+    return nums
+
+
+def _keyword_present(kw: str, text_low: str) -> bool:
+    """Match short tokens with boundaries so 'r' doesn't match 'wrong' or '12' doesn't match '120'."""
+    kw = (kw or "").strip().lower()
+    if not kw:
+        return False
+    if len(kw) <= 3 or kw.replace(".", "", 1).lstrip("-").isdigit():
+        return re.search(rf"(?<![a-z0-9]){re.escape(kw)}(?![a-z0-9])", text_low) is not None
+    return kw in text_low
+
+
 def _score_question_deterministic(q: dict[str, Any], student_answer: str) -> dict[str, Any]:
     qid = str(q.get("question_id") or "Q1")
     max_pts = float(q.get("max_points") or 10.0)
     expected = (q.get("expected_answer") or "").strip()
-    keywords = [k.lower() for k in (q.get("keywords") or []) if str(k).strip()]
+    keywords = [str(k).strip().lower() for k in (q.get("keywords") or []) if str(k).strip()]
     ans = (student_answer or "").strip()
     ans_low = ans.lower()
     exp_low = expected.lower()
@@ -54,8 +75,88 @@ def _score_question_deterministic(q: dict[str, Any], student_answer: str) -> dic
             "feedback": "No answer provided.",
         }
 
-    # Exact or substring match against expected answer
-    if exp_low and (ans_low == exp_low or exp_low in ans_low):
+    # Exact match (ignoring whitespace differences)
+    if exp_low and re.sub(r"\s+", "", ans_low) == re.sub(r"\s+", "", exp_low):
+        return {
+            "question_id": qid,
+            "topic": q.get("topic") or "general",
+            "student_answer": ans,
+            "expected_answer": expected,
+            "points_awarded": round(max_pts, 2),
+            "max_points": max_pts,
+            "confidence": 0.95,
+            "needs_review": False,
+            "feedback": "Matches expected answer.",
+        }
+
+    # Numeric value guard: if expected answer contains numbers (e.g. "36 watts", "3 amps", "915 MHz"),
+    # never award full marks when the student's numeric value doesn't match (fixes "12 watts" -> 10/10 bug).
+    exp_nums = _extract_numbers(exp_low)
+    ans_nums = _extract_numbers(ans_low)
+    if exp_nums:
+        remaining = list(ans_nums)
+        matched_nums = 0
+        for en in exp_nums:
+            idx = next((i for i, an in enumerate(remaining) if abs(an - en) <= 1e-6), None)
+            if idx is not None:
+                matched_nums += 1
+                remaining.pop(idx)
+        num_ratio = matched_nums / len(exp_nums)
+        # Also evaluate non-numeric concept/unit tokens
+        unit_kws = [
+            tok for tok in (keywords or re.findall(r"[a-z][a-z0-9]*", exp_low))
+            if not tok.replace(".", "", 1).lstrip("-").isdigit() and len(tok) >= 2
+        ]
+        unit_hits = [kw for kw in unit_kws if _keyword_present(kw, ans_low)] if unit_kws else []
+        unit_ratio = (len(unit_hits) / len(unit_kws)) if unit_kws else 1.0
+
+        if num_ratio >= 1.0 and unit_ratio >= 1.0 and not remaining:
+            return {
+                "question_id": qid,
+                "topic": q.get("topic") or "general",
+                "student_answer": ans,
+                "expected_answer": expected,
+                "points_awarded": round(max_pts, 2),
+                "max_points": max_pts,
+                "confidence": 0.92,
+                "needs_review": False,
+                "feedback": "Matches expected numeric value and units.",
+            }
+
+        if num_ratio < 1.0:
+            # Wrong or missing numeric answer: award at most 20% credit if units/concepts match
+            awarded = round(max_pts * (0.2 * unit_ratio if unit_kws else 0.0), 2)
+            exp_fmt = ", ".join(f"{n:g}" for n in exp_nums)
+            ans_fmt = ", ".join(f"{n:g}" for n in ans_nums) or "none"
+            return {
+                "question_id": qid,
+                "topic": q.get("topic") or "general",
+                "student_answer": ans,
+                "expected_answer": expected,
+                "points_awarded": awarded,
+                "max_points": max_pts,
+                "confidence": 0.72,
+                "needs_review": True,
+                "feedback": f"Numeric value mismatch (expected {exp_fmt}, found {ans_fmt}).",
+            }
+
+        # Numbers match, but units/concepts partially missing or extra numbers present
+        ratio = round(0.75 * num_ratio + 0.25 * unit_ratio, 4)
+        awarded = round(max_pts * min(0.9, ratio), 2)
+        return {
+            "question_id": qid,
+            "topic": q.get("topic") or "general",
+            "student_answer": ans,
+            "expected_answer": expected,
+            "points_awarded": awarded,
+            "max_points": max_pts,
+            "confidence": 0.68,
+            "needs_review": True,
+            "feedback": f"Numeric value matches; check units/concepts ({', '.join(unit_hits) or 'missing units'}).",
+        }
+
+    # Substring match for non-numeric answers
+    if exp_low and _keyword_present(exp_low, ans_low):
         return {
             "question_id": qid,
             "topic": q.get("topic") or "general",
@@ -68,10 +169,14 @@ def _score_question_deterministic(q: dict[str, Any], student_answer: str) -> dic
             "feedback": "Matches expected answer.",
         }
 
-    # Keyword coverage scoring
-    target_kws = keywords or [tok for tok in re.findall(r"[a-z0-9]+", exp_low) if len(tok) >= 3]
+    # Keyword coverage scoring (keep short numeric & 2-char tech tokens like 'i2c', 'ac', 'dc', 'pa', 'rx', 'tx', and formula letters)
+    raw_tokens = re.findall(r"[a-z0-9]+", exp_low)
+    inferred_kws = [tok for tok in raw_tokens if len(tok) >= 2 or tok.isdigit()]
+    if not inferred_kws:
+        inferred_kws = raw_tokens
+    target_kws = keywords or inferred_kws
     if target_kws:
-        hits = [kw for kw in target_kws if kw in ans_low]
+        hits = [kw for kw in target_kws if _keyword_present(kw, ans_low)]
         ratio = len(hits) / len(target_kws)
         awarded = round(max_pts * ratio, 2)
         needs_review = 0.0 < ratio < 1.0

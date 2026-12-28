@@ -53,6 +53,18 @@ def create_app(test_config: dict | None = None) -> Flask:
                 return jsonify({"error": "Unauthorized: valid CYBER_LAB_API_TOKEN required"}), 401
         return None
 
+    @flask_app.route("/api/auth/status")
+    def _auth_status():
+        token = config_module.get_api_auth_token()
+        if not token:
+            return jsonify({"token_required": False, "authenticated": True})
+        auth_hdr = (request.headers.get("Authorization") or "").strip()
+        supplied = auth_hdr[7:].strip() if auth_hdr.lower().startswith("bearer ") else (request.headers.get("X-API-Key") or "").strip()
+        return jsonify({
+            "token_required": True,
+            "authenticated": bool(supplied and hmac.compare_digest(supplied, token)),
+        })
+
     flask_app.teardown_appcontext(close_db)
     register_blueprints(flask_app)
     return flask_app
@@ -65,6 +77,8 @@ app = create_app()
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5050))
     debug = os.environ.get("FLASK_DEBUG", "").lower() in ("1", "true", "yes")
+    default_host = "0.0.0.0" if (config_module._CYBER_LAB_FS_DEV or os.path.exists("/.dockerenv")) else "127.0.0.1"
+    host = (os.environ.get("CYBER_LAB_HOST_BIND") or os.environ.get("HOST") or default_host).strip()
     print(f"Using DB: {config_module.get_database_path()}")
-    print(f"Open http://127.0.0.1:{port}")
-    app.run(host="0.0.0.0", port=port, debug=debug, threaded=True)
+    print(f"Listening on http://{host}:{port} (open http://127.0.0.1:{port})")
+    app.run(host=host, port=port, debug=debug, threaded=True)

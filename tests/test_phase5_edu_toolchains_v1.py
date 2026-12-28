@@ -32,22 +32,23 @@ class TestPhase5ToolchainsAndSwiftCompanion(unittest.TestCase):
         self.assertIn("gnuradio", rf_df)
 
         script = REPO_ROOT / "scripts" / "detect-toolchain.sh"
-        with tempfile.TemporaryDirectory() as tmpdir:
-            root = pathlib.Path(tmpdir)
-            for subdir, filename, expected in (
-                ("pio_proj", "platformio.ini", "platformio"),
-                ("idf_proj", "idf.py", "idf"),
-                ("rust_proj", "Cargo.toml", "cargo"),
-                ("flip_proj", "application.fam", "fbt"),
-                ("rf_proj", "rf_config.yaml", "rf"),
-                ("empty_proj", "README.md", "unknown"),
-            ):
-                d = root / subdir
-                d.mkdir()
-                (d / filename).write_text("placeholder", encoding="utf-8")
-                proc = subprocess.run([str(script), str(d)], capture_output=True, text=True, timeout=10)
-                self.assertEqual(proc.returncode, 0)
-                self.assertEqual(proc.stdout.strip(), expected)
+        if os.name != "nt":
+            with tempfile.TemporaryDirectory() as tmpdir:
+                root = pathlib.Path(tmpdir)
+                for subdir, filename, expected in (
+                    ("pio_proj", "platformio.ini", "platformio"),
+                    ("idf_proj", "idf.py", "idf"),
+                    ("rust_proj", "Cargo.toml", "cargo"),
+                    ("flip_proj", "application.fam", "fbt"),
+                    ("rf_proj", "rf_config.yaml", "rf"),
+                    ("empty_proj", "README.md", "unknown"),
+                ):
+                    d = root / subdir
+                    d.mkdir()
+                    (d / filename).write_text("placeholder", encoding="utf-8")
+                    proc = subprocess.run([str(script), str(d)], capture_output=True, text=True, timeout=10)
+                    self.assertEqual(proc.returncode, 0)
+                    self.assertEqual(proc.stdout.strip(), expected)
 
         from services import docker_ops
         with (

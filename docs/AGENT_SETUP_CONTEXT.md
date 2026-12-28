@@ -22,15 +22,15 @@
 | Area | What it is | Entry points | Docs / context |
 | **Install wizard** | One-time full stack setup: Python venv, deps, inventory DB, optional MCP and Docker | CLI: `python scripts/install_wizard.py` (from repo root). Options: `--non-interactive`, `--skip-docker`, `--skip-mcp`, `--docker-only`. | [docs/INSTALL.md](INSTALL.md). Run after clone; then start app and configure AI/paths in web UI. |
 |------|------------|--------------|----------------|
-| **Paths** | Docker container, frontend path, backend path, database path, MCP server path | Web: **AI settings** tab → **Paths** section. Save to `artifacts/path_settings.json`. | Database path is used on next app start. Others are for reference or tooling. |
-| **Flash / Backup** | Backup, restore, flash firmware to ESP32-family devices; auto-detect port and chip | Web: **Backup / Flash** tab. Click **Refresh & detect devices** to auto-detect. | `inventory/app/flash_ops.py`, `config.FLASH_DEVICES`. Device must be connected via USB; esptool on host. |
+| **Paths** | Docker container, frontend path, backend path, database path, MCP server path | Web: **Settings → This server → Where things are kept**. Save to `artifacts/path_settings.json`. | Database path is used on next app start. Others are for reference or tooling. |
+| **Flash / Backup** | Backup, restore, flash firmware to ESP32-family devices; auto-detect port and chip | Web: **Boards**. The plugged-in board shows by itself; use **Install software** or **Back it up**. If it isn’t recognized, click the board name in the top bar, then **Look again**. | `inventory/app/flash_ops.py`, `config.FLASH_DEVICES`. Device must be connected via USB; esptool on host. |
 | **Map tiles** | Download offline map tiles for T-Deck / Meshtastic; regions, zoom, SD layout | CLI: `scripts/map_wizard.py list|estimate|run`, `scripts/map_tiles/meshtastic_tiles.py`. API: `GET /api/map/regions`, `GET /api/map/estimate`. | `regions/README.md`, `regions/regions.json`, `scripts/map_tiles/README.md`. T-Deck: copy tiles to SD `maps/{style}/`. |
-| **Project planning** | BOM, pinouts, wiring, schematic notes, enclosure notes; export CSV/md | Web: **Project planning** tab. Chat with AI; it suggests BOM and DESIGN (pin_outs, wiring, schematic, enclosure). | Export pinout/wiring as CSV; schematic/enclosure as markdown. |
+| **Project planning** | BOM, pinouts, wiring, schematic notes, enclosure notes; export CSV/md | Web: **Projects**. Chat with AI; it suggests BOM and DESIGN (pin_outs, wiring, schematic, enclosure). | Export pinout/wiring as CSV; schematic/enclosure as markdown. |
 | **Device registry** | Structured device profiles (MCU, radios, flash methods, compatibility) | Data: `registry/devices/*.json`. Used by flash compatibility and Cyberdeck features. | `registry/README.md`, `docs/CYBERDECK_MANAGER_SPEC.md`. |
-| **Add device wizard** | Catalog of LilyGo, Heltec, RPi, Pine64, Arduino, Teensy; scaffold `devices/<id>/` and registry | Web: **Add device** tab. Search/filter by vendor, pick device, add datasheet/schematic/firmware URLs, create structure. | `inventory/app/device_ops.py`, `device_catalog.json`; CONTEXT device folder contract. |
-| **Device configuration wizard** | Pre- or post-flash device config; internal (Meshtastic/MeshCore) or Launcher compatible; region, device name, presets | Web: **Device config** tab. Steps: When (pre/post flash) → Device → Firmware target → Options (region, name) → Review; save presets to `devices/<id>/configs/<firmware>/`; AI assist available. | `inventory/app/config_wizard_ops.py`, `registry/rf_presets.json`, `registry/devices/*.json`. |
-| **Docker & tools** | Status of Docker, list of lab containers, tools (inventory, MCP, PlatformIO) | Web: **Docker & tools** tab. Start/stop/restart containers. | Rebuild after code changes: `./scripts/rebuild-containers.sh`. |
-| **Debug / device logs** | Live serial monitor, persistent device logs, live device status | Web: **Debug** tab (serial monitor). API: `GET /api/debug/context`, `GET /api/ai/device-context`. | The AI has access to **connected device logs**, **historical logs**, and **live device status and data** (see section 3). |
+| **Add device wizard** | Catalog of LilyGo, Heltec, RPi, Pine64, Arduino, Teensy; scaffold `devices/<id>/` and registry | Web: **Boards → Add a board**. Search/filter by vendor, pick device, add datasheet/schematic/firmware URLs, create structure. | `inventory/app/device_ops.py`, `device_catalog.json`; CONTEXT device folder contract. |
+| **Device configuration wizard** | Pre- or post-flash device config; internal (Meshtastic/MeshCore) or Launcher compatible; region, device name, presets | Web: **Boards → Region and name**. Steps: When (pre/post flash) → Device → Firmware target → Options (region, name) → Review; save presets to `devices/<id>/configs/<firmware>/`; AI assist available. | `inventory/app/config_wizard_ops.py`, `registry/rf_presets.json`, `registry/devices/*.json`. |
+| **Docker & tools** | Status of Docker, list of lab containers, tools (inventory, MCP, PlatformIO) | Web: **Settings → This server**. Start/stop/restart containers. | Rebuild after code changes: `./scripts/rebuild-containers.sh`. |
+| **Debug / device logs** | Live serial monitor, persistent device logs, live device status | Web: **Boards → Watch it run** (serial monitor). API: `GET /api/debug/context`, `GET /api/ai/device-context`. | The AI has access to **connected device logs**, **historical logs**, and **live device status and data** (see section 3). |
 
 ---
 
@@ -38,14 +38,14 @@
 
 The AI (Setup help, Config wizard chat, Inventory AI query) receives **device context** so it can answer questions about connected devices, serial output, and health.
 
-- **Connected device logs:** Live serial output from the Debug tab serial monitor (last 80 lines in memory). Start the monitor on a port in the Debug tab to capture output.
+- **Connected device logs:** Live serial output from **Watch it run** (last 80 lines in memory). Start the monitor with **Boards → Watch it run** to capture output.
 - **Historical logs:** Persistent log file at `artifacts/device_logs/serial.log`. Each line is timestamped and tagged with the port. The AI gets the last 150 lines (or so) so it can refer to earlier output after restart or when the monitor was stopped.
 - **Live device status and data:** Serial active/inactive, current port, list of serial ports, esptool availability, and health check results (problems and suggestions). Returned as `live_status` in the context.
 
 **APIs for AI / MCP / Cursor:**
 
 - **GET /api/ai/device-context** — Full device context for the AI: `serial_tail`, `historical_log`, `live_status`, `ports_summary`, `esptool_ok`, `health_problems`, `health_suggestions`. Use this when building prompts that need device logs or status.
-- **GET /api/debug/context** — Same payload; used by the Debug tab and Setup help.
+- **GET /api/debug/context** — Same payload; used by Watch it run and Ask.
 
 Device context is **injected automatically** into: Setup help chat (`/api/setup/chat`), Config wizard chat (`/api/config-wizard/chat`), and Inventory AI query and stream (`/api/ai/query`, `/api/ai/query/stream`). So the AI can answer “what did the device log say?”, “why isn’t my port showing?”, or “summarize the last serial output” using live and historical data.
 
@@ -55,7 +55,7 @@ Device context is **injected automatically** into: Setup help chat (`/api/setup/
 
 ### Debug / device logs
 
-- **Serial monitor:** One port at a time. Start from Debug tab or `POST /api/debug/serial/start` with `{ "port": "/dev/...", "baud": 115200 }`. Stop with `POST /api/debug/serial/stop`.
+- **Serial monitor:** One port at a time. Start from **Boards → Watch it run** or `POST /api/debug/serial/start` with `{ "port": "/dev/...", "baud": 115200 }`. Stop with `POST /api/debug/serial/stop`.
 - **Persistent log:** Written to `artifacts/device_logs/serial.log` while the monitor is running. Format: `YYYY-MM-DDTHH:MM:SSZ [port] line`. No automatic rotation; trim or archive the file if it grows large.
 - **Live buffer:** In-memory ring buffer (500 lines). Historical log is separate and persists across restarts.
 
@@ -117,7 +117,7 @@ Device context is **injected automatically** into: Setup help chat (`/api/setup/
 | Map tile script (tdeck-maps compatible) | `scripts/map_tiles/README.md` |
 | **PCB & 3D design stack** (AI, dimensions, export, maker upload) | `docs/PCB_3D_DESIGN_STACK_SPEC.md` — part dimensions, placements, enclosure, 3D preview, export formats, maker sites. |
 | **Device SDKs** (install on add, AI access) | `docs/SDK_INTEGRATION.md` — PlatformIO platform install, GET `/api/devices/<id>/sdk`, `docs_hint` for `devices/<id>/notes/SDK_AND_TOOLS.md`. |
-| Flash auto-detect and backup/restore | `inventory/app/flash_ops.py`, Backup / Flash tab |
+| Flash auto-detect and backup/restore | `inventory/app/flash_ops.py`, Boards, Install software and Backups |
 | Path settings and artifacts | `artifacts/path_settings.json`, `artifacts/ai_settings.json` |
 | Cyberdeck Manager (device/firmware/map/flash) | `docs/CYBERDECK_MANAGER_SPEC.md`, `docs/cyberdeck_scaffold.md` |
 | Rebuild containers | `./scripts/rebuild-containers.sh`, `README.md` |
@@ -129,7 +129,7 @@ Device context is **injected automatically** into: Setup help chat (`/api/setup/
 
 - The user may ask at any time for **setup recommendations** or **step-by-step setup** with explanations.
 - Prefer: (1) identify the area (paths, flash, map, project, device, Docker), (2) point to the wizard or doc, (3) give a short sequence of steps and what’s acceptable (from section 3), (4) offer to clarify or go deeper.
-- If the user is in the web UI, you can say e.g. “Open the **Backup / Flash** tab, then click **Refresh & detect devices**…” or “In **Project planning**, describe your circuit; the AI will suggest a BOM and pinouts…”
+- If the user is in the web UI, you can say e.g. “Open **Boards**, then **Install software**…” or “In **Projects**, describe your circuit; the AI will suggest a BOM and pinouts…”
 
 ---
 
@@ -149,6 +149,6 @@ For detailed rules and acceptability in each area, use the dedicated context fil
 | **Database** | [docs/AGENT_DATABASE_CONTEXT.md](AGENT_DATABASE_CONTEXT.md) | `project://database-context` | Inventory DB schema, path, build from YAML; project proposals storage. |
 | **Backend** | [docs/AGENT_BACKEND_CONTEXT.md](AGENT_BACKEND_CONTEXT.md) | `project://backend-context` | Flask routes, API, config, services (flash_ops, project_ops, map_ops). |
 | **Docker** | [docs/AGENT_DOCKER_CONTEXT.md](AGENT_DOCKER_CONTEXT.md) | `project://docker-context` | Status, container list, start/stop/restart, images, rebuild. |
-| **Frontend** | [docs/AGENT_FRONTEND_CONTEXT.md](AGENT_FRONTEND_CONTEXT.md) | `project://frontend-context` | Tabs, panels, UI elements, which API each part uses. |
+| **Frontend** | [docs/AGENT_FRONTEND_CONTEXT.md](AGENT_FRONTEND_CONTEXT.md) | `project://frontend-context` | Rooms, screens, shared pieces, which API each part uses. |
 
 **Tool:** `get_lab_guidance` with optional `area` (`database` \| `backend` \| `docker` \| `frontend`) returns the corresponding context; omit `area` to get all four.

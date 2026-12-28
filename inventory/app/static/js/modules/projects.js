@@ -1,1083 +1,293 @@
-/** Project planning: templates, BOM, cost, 2D PCB canvas, 3D Three.js assembly viewer, CAD/PCB exports & maker sites. */
-import { escapeHtml, safeUrl, setupVoiceInput } from "./utils.js";
+/** Projects: say what you want to make, then get the parts, wiring, case and files. Everything saves itself. */
+import { html, api, tryApi, stream, listen, canListen, count, money, safeUrl, size, enc, cap } from "./utils.js";
+import { ic, btn, row, back, bind, open, sure, field, choose, toast, empty } from "./ui.js";
+import { loadItems, forget } from "./parts.js";
+import { KIND_ONE, KIND_ICON, noKey } from "./words.js";
+import { show3d, boardDrawing, wiringDrawing, wires, boardSize, caseSize, outside, placed } from "./case3d.js";
 
-export function initProjects() {
-  // --- Project planning ---
-  let currentProjectId = "";
-  let currentBom = [];
-  let currentMessages = [];
-  let currentDesign = {
-    pin_outs: [],
-    wiring: [],
-    schematic: "",
-    enclosure: "",
-    placements: [],
-    enclosure_params: {},
-    pcb_outline: {},
+const TABS = [["plan", "Plan"], ["parts", "Parts"], ["wiring", "Wiring"], ["case", "Case and board"], ["make", "Make it"]];
+const T_ICON = [[/midi|audio|mixer|synth|music|sound/i, "music"], [/mesh|lora|radio/i, "radio-tower"], [/sensor|environment|weather|air/i, "thermometer"], [/led|display|light|screen/i, "lightbulb"], [/custom|firmware/i, "code"], [/art|install/i, "sparkles"], [/server|cloud|nas|gateway/i, "server"], [/camera|vision/i, "camera"], [/usb|hid/i, "usb"]];
+const DESIGN = { pin_outs: [], wiring: [], schematic: "", enclosure: "", placements: [], enclosure_params: {}, pcb_outline: {} };
+/** The assistant ends its answers with lists meant for the computer. People don't need to see those. */
+const spoken = (t) => String(t || "").replace(/(^|\n)[\s*#`]*(BOM|DESIGN|PINOUTS|WIRING):[\s\S]*$/i, "").trim();
+const cost = (bom) => (bom || []).reduce((n, r) => n + (Number(r.unit_price) || 0) * (Number(r.quantity) || 0), 0);
+const short = (r) => r.shortfall ?? (Number(r.quantity) || 0);
+let opening = null; // the idea to send once a new project opens
+
+export async function view(el, [id, tab]) {
+  return id ? project(el, id, TABS.some(([t]) => t === tab) ? tab : "plan") : start(el);
+}
+
+/** Boards to build around, the ones in the lab first. */
+const byLab = (t) => {
+  const have = t.inventory_controller_ids || [];
+  return [...(t.controllers || [])].sort((a, b) => have.includes(b.id) - have.includes(a.id)).map((c) => ({ ...c, name: have.includes(c.id) ? `${c.name || c.id}, in your lab` : c.name || c.id }));
+};
+
+async function start(el) {
+  const [t, p] = await Promise.all([tryApi("/api/projects/templates"), api("/api/projects")]);
+  const controllers = byLab(t);
+  let on = (t.inventory_controller_ids || [])[0] || controllers[0]?.id || "esp32";
+  let list = p.projects || [];
+  const full = await Promise.all(list.map((x) => tryApi("/api/projects/" + enc(x.id), x)));
+  const idea = sessionStorage.getItem("cyberlab.idea") || "";
+  sessionStorage.removeItem("cyberlab.idea");
+  const draw = () => {
+    el.innerHTML = html`<h1>What do you want to make?</h1><div class="sub">Say it in your own words. You get a parts list, the wiring and a case to print.</div>
+      <form class="card idea" data-form="go" style="padding:18px;margin-top:22px"><textarea name="idea" rows="3" placeholder="A small weather sensor for the porch that sends to my server…" aria-label="What you want to make">${idea}</textarea><div class="row wrap"><label class="row m s" style="gap:8px">Built around ${choose({ name: "controller", label: "Built around", bare: true, value: on, options: controllers.map((c) => [c.id, c.name]) })}</label><div class="sp"></div>${canListen ? btn(ic("mic"), { kind: "sq", act: "mic", title: "Talk" }) : ""}<button type="submit" class="btn p">Start${ic("arrow-right", 18)}</button></div></form>
+      ${list.length ? html`<div class="lab">Your projects</div><div class="card list">${list.map((x, i) => row({ icon: T_ICON.find(([re]) => re.test(x.title))?.[1] || "box", title: x.title, sub: [count((full[i].parts_bom || []).length, "part"), cost(full[i].parts_bom) ? `${money(cost(full[i].parts_bom))} in all` : ""].filter(Boolean).join(", "), href: "#/projects/" + enc(x.id) }))}</div>` : ""}
+      <div class="lab">Or start from one of these</div><div class="templates"></div>`;
+    ideas();
   };
-  let currentGeometry = null;
-  let projectTemplatesData = { controllers: [], templates_by_controller: {} };
+  let templates = [];
+  const ideas = async () => {
+    templates = (await tryApi("/api/projects/templates?controller=" + enc(on))).templates || [];
+    el.querySelector(".templates").innerHTML = html`${templates.map((x) => html`<button type="button" class="card template" data-do="template" data-arg="${x.id}"><span class="tile" style="width:48px;height:48px">${ic(T_ICON.find(([re]) => re.test(x.name))?.[1] || "circuit-board", 23)}</span><span><span class="b" style="display:block">${x.name}</span><span class="m s">${x.description}</span></span></button>`)}<button type="button" class="card template" data-do="blank"><span class="tile" style="width:48px;height:48px">${ic("plus", 23)}</span><span><span class="b" style="display:block">An empty project</span><span class="m s">Add the parts and the plan yourself</span></span></button>`;
+  };
+  const make = async (title, first, description = "") => {
+    const r = await api("/api/projects", { body: { title, description, parts_bom: [], conversation: [], controller: on } });
+    if (first) opening = { id: r.id, say: first };
+    location.hash = "#/projects/" + enc(r.id);
+  };
+  bind(el, {
+    click: {
+      template: (x) => { const k = templates.find((y) => y.id === x); return make(k.name, k.prompt || k.description, k.description); },
+      blank: () => make("New project"),
+      mic: (_, b) => listen(b, (said) => { const a = el.querySelector("[name=idea]"); a.value = (a.value + " " + said).trim(); }),
+    },
+    change: { controller: (v) => { on = v; return ideas(); } },
+    submit: { go: async (v) => {
+      if (!v.idea) throw new Error("Say what you want to make first.");
+      const name = v.idea.split("\n")[0].replace(/^(i('d| would)? (like|want|need)( to (make|build|have))?|make|build)\s+(me\s+)?(an?\s+)?/i, "").replace(/^(an?|the)\s+/i, "").split(/[.,;…]|\s+(that|which|so)\s+/)[0].trim().slice(0, 48).replace(/\s+\S*$/, (m) => (v.idea.length > 48 && m.length < 12 ? "" : m)) || v.idea.slice(0, 40);
+      await make(name[0].toUpperCase() + name.slice(1), v.idea);
+    } },
+  });
+  const again = () => { if (location.hash.replace(/\/$/, "") === "#/projects") dispatchEvent(new Event("hashchange")); };
+  addEventListener("cyberlab-idea", again);
+  draw();
+  return () => removeEventListener("cyberlab-idea", again);
+}
 
-  function loadProjectTemplates() {
-    fetch("/api/projects/templates")
-      .then((r) => r.json())
-      .then((data) => {
-        projectTemplatesData.controllers = data.controllers || [];
-        projectTemplatesData.templates_by_controller = data.templates_by_controller || {};
-        projectTemplatesData.inventory_controller_ids = data.inventory_controller_ids || [];
-        const sel = document.getElementById("project-controller");
-        if (!sel) return;
-        const cur = sel.value;
-        const inInv = projectTemplatesData.inventory_controller_ids || [];
-        const controllers = projectTemplatesData.controllers || [];
-        const ordered = inInv.length
-          ? inInv.map((id) => controllers.find((c) => c.id === id)).filter(Boolean).concat(controllers.filter((c) => !inInv.includes(c.id)))
-          : controllers;
-        sel.innerHTML = '<option value="">— Select —</option>' + ordered.map((c) => '<option value="' + escapeHtml(c.id) + '">' + escapeHtml(c.name || c.id) + (inInv.includes(c.id) ? " ✓" : "") + "</option>").join("");
-        if (cur) sel.value = cur;
-        else if (inInv.length) sel.value = inInv[0];
-        onProjectControllerChange();
-      })
-      .catch(() => {});
-  }
+async function project(el, id, tab) {
+  const url = "/api/projects/" + enc(id);
+  const p = await api(url).catch((e) => { throw new Error(e.status === 404 ? "That project isn’t here any more." : e.message); });
+  const design = () => Object.fromEntries(Object.entries(DESIGN).map(([k, v]) => [k, p[k] || v]));
+  p.parts_bom ||= [];
+  p.conversation ||= [];
+  let g = null;
+  let sites = [];
+  let links = [];
+  let v3 = null;
+  let ctl = null;
+  let timer = null;
+  let gone = false;
 
-  function onProjectControllerChange() {
-    const controllerId = document.getElementById("project-controller")?.value?.trim() || "";
-    const wrap = document.getElementById("project-templates-wrap");
-    const listEl = document.getElementById("project-templates-list");
-    if (!wrap || !listEl) return;
-    if (!controllerId) {
-      wrap.hidden = true;
-      listEl.innerHTML = "";
-      return;
-    }
-    const templates = projectTemplatesData.templates_by_controller[controllerId] || [];
-    if (templates.length === 0) {
-      wrap.hidden = true;
-      listEl.innerHTML = "";
-      return;
-    }
-    wrap.hidden = false;
-    listEl.innerHTML = templates
-      .map(
-        (t) =>
-          '<button type="button" class="project-template-card" data-controller="' + escapeHtml(controllerId) + '" data-template-id="' + escapeHtml(t.id) + '">' +
-          "<strong>" + escapeHtml(t.name || t.id) + "</strong>" +
-          (t.description ? "<span class=\"project-template-desc\">" + escapeHtml(t.description) + "</span>" : "") +
-          "</button>"
-      )
-      .join("");
-    listEl.querySelectorAll(".project-template-card").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const cid = btn.getAttribute("data-controller") || "";
-        const tid = btn.getAttribute("data-template-id") || "";
-        const templatesForController = projectTemplatesData.templates_by_controller[cid] || [];
-        const t = templatesForController.find((x) => x.id === tid);
-        if (!t) return;
-        const titleEl = document.getElementById("project-title");
-        const descEl = document.getElementById("project-description");
-        const msgEl = document.getElementById("project-message");
-        if (titleEl) titleEl.value = t.name || t.id || "";
-        if (descEl) descEl.value = t.description || "";
-        if (msgEl) msgEl.value = t.prompt || "";
+  const recheck = async () => {
+    if (!p.parts_bom.length) return;
+    const d = await tryApi(url + "/check-inventory");
+    if (d.bom?.length) p.parts_bom = d.bom.map((r, i) => ({ ...r, unit_price: p.parts_bom[i]?.unit_price ?? r.unit_price }));
+  };
+  const shape = async () => { g = (await tryApi(url + "/geometry")).geometry || null; };
+  const mark = (t) => { const m = el.querySelector(".saved"); if (m) m.innerHTML = t === "ok" ? html`${ic("check", 17)}Saved` : t === "now" ? "Saving" : html`<span class="warn">Not saved</span>`; };
+  const save = async () => {
+    clearTimeout(timer);
+    timer = null;
+    mark("now");
+    const bom = p.parts_bom.map((r) => ({ name: r.name, part_number: r.part_number || "", quantity: Number(r.quantity) || 0, ...(r.unit_price != null && r.unit_price !== "" && !isNaN(Number(r.unit_price)) && { unit_price: Number(r.unit_price) }) }));
+    try {
+      await api(url, { method: "PUT", body: { title: p.title, description: p.description || "", parts_bom: bom, conversation: p.conversation, controller: p.controller, ...design() } });
+      mark("ok");
+    } catch (e) { mark("bad"); throw e; }
+  };
+  const soon = () => { clearTimeout(timer); mark("now"); timer = setTimeout(() => save().catch((e) => toast(e.message, "oops")), 700); };
+
+  const head = (title, sub, right) => html`${back("Projects", "#/projects")}<div class="head"><div class="x"><h1>${title}</h1><div class="sub">${sub}</div></div><span class="ok s b row saved" style="gap:7px;min-height:46px">${ic("check", 17)}Saved</span>${right || ""}</div>
+    <nav class="seg" style="margin:18px 0 20px" aria-label="Parts of this project">${TABS.map(([t, n]) => html`<a href="#/projects/${enc(id)}/${t}"${t === tab ? html` aria-current="page"` : ""}>${n}</a>`)}</nav>`;
+  const buy = () => p.parts_bom.filter((r) => short(r) > 0);
+
+  const screens = {
+    plan() {
+      const w = wires(design());
+      const o = outside(caseSize(design(), g));
+      const got = p.parts_bom.length - buy().length;
+      const shaped = placed(design(), g).length || p.enclosure;
+      el.innerHTML = html`${head(p.title, p.description || "Say what you’d like, and change it as you go.", html`${btn("Edit", { act: "rename", icon: "pencil" })}${btn(ic("trash-2", 18), { kind: "sq", act: "remove", title: "Delete this project" })}`)}
+        <div class="split" style="--side:430px;margin-top:0"><div class="card plan"><div class="chat" aria-live="polite"></div><form class="say" data-form="say"><input name="q" placeholder="Change something, or ask for parts" autocomplete="off" aria-label="Message">${canListen ? btn(ic("mic"), { act: "mic", title: "Talk" }) : ""}<button type="submit" class="btn p" title="Send" aria-label="Send">${ic("arrow-up", 19)}</button></form></div>
+        <div class="col" style="gap:16px">${shaped ? html`<div class="card stage3d small"></div>` : ""}<div class="card list">${p.parts_bom.length ? row({ icon: "package", title: count(p.parts_bom.length, "part"), sub: `${got} on hand, ${buy().length} to buy`, right: cost(p.parts_bom) ? html`<span class="b num">${money(cost(p.parts_bom))}</span>` : null, href: `#/projects/${enc(id)}/parts` }) : row({ icon: "package", title: "No parts yet", sub: "Ask for a list, or add your own", href: `#/projects/${enc(id)}/parts` })}${row({ icon: "cable", title: w.length ? count(w.length, "connection") : "No wiring yet", sub: w.length ? "Follow the colors" : "It comes with the plan", href: `#/projects/${enc(id)}/wiring` })}${row({ icon: "box", title: shaped ? `Case, ${o[0]} × ${o[1]} mm` : "No case yet", sub: shaped ? "Ready to print" : "It comes with the plan", href: `#/projects/${enc(id)}/case` })}</div></div></div>`;
+      chat();
+      const s = el.querySelector(".stage3d");
+      if (s) show3d(s, design(), g).then((x) => { if (gone || !s.isConnected) x?.stop(); else v3 = x; });
+    },
+    parts() {
+      const b = buy();
+      const total = cost(p.parts_bom);
+      const priced = p.parts_bom.every((r) => Number(r.unit_price) > 0);
+      el.innerHTML = html`${head(!p.parts_bom.length ? "No parts yet" : b.length ? `${count(b.length, "part")} to buy` : "You have every part", !p.parts_bom.length ? "Ask for a list in Plan, or add parts from your lab." : total ? `The whole project comes to ${money(total)}${priced ? "" : ", with some prices missing"}.` : "Type in prices to see what it comes to.", html`${btn("Add a part", { icon: "plus", act: "add" })}${btn("Look in the lab again", { icon: "refresh-cw", act: "check" })}`)}
+        <div class="split" style="--side:340px;gap:24px;margin-top:0"><div class="card list buy">${p.parts_bom.length ? p.parts_bom.map((r, i) => html`<div class="li tight" style="min-height:78px"><span class="tile">${ic(KIND_ICON[r.category] || "circuit-board")}</span><div class="x" style="min-width:130px"><div class="b">${r.name}</div><div class="m s">${[r.part_number, r.qty_on_hand ? `${r.qty_on_hand} in the lab` : "", r.quantity > 1 && r.unit_price > 0 ? `${money(r.quantity * r.unit_price)} for ${r.quantity}` : ""].filter(Boolean).join(", ")}</div></div><label class="row s m" style="gap:6px">× <input class="in num" type="number" min="1" name="qty:${i}" value="${r.quantity}" aria-label="How many ${r.name}" style="width:66px;padding:0 10px;min-height:46px"></label><div class="price"><input class="in num" name="price:${i}" inputmode="decimal" value="${r.unit_price != null && r.unit_price !== "" ? Number(r.unit_price).toFixed(2) : ""}" placeholder="0.00" aria-label="Price of one ${r.name}"></div><div class="need ${short(r) ? "warn" : "ok"}">${short(r) ? `Buy ${short(r)}` : "Have it"}</div>${btn(ic("trash-2", 18), { kind: "sq", act: "drop", arg: i, title: `Take ${r.name} off the list` })}</div>`) : empty("package", "Nothing on the list", "Ask for parts in Plan, or add them from your lab.", btn("Go to Plan", { kind: "p", href: `#/projects/${enc(id)}/plan` }))}</div>
+        <div><div class="lab">Get the parts</div><div class="card list">${row({ icon: "shopping-cart", title: "List for Digi-Key", sub: "A file to upload there", href: url + "/bom/digikey", download: true })}${row({ icon: "shopping-cart", title: "List for Mouser", sub: "A file to upload there", href: url + "/bom/mouser", download: true })}</div>${p.parts_bom.length ? html`<div class="card gap"><div class="b">When they arrive</div><div class="m s" style="margin:4px 0 14px">Add them to your lab, so they’re counted.</div>${btn("They’re here", { icon: "package-check", act: "arrived" })}</div>` : ""}</div></div>`;
+    },
+    wiring() {
+      const w = wires(design());
+      const pic = wiringDrawing(w);
+      const notes = p.schematic;
+      const pins = p.wiring?.length ? p.pin_outs || [] : []; // without wiring, the pins are the list itself
+      const about = notes ? html`<div class="card gap"><div class="b">Notes</div><div class="m s" style="white-space:pre-wrap;margin-top:4px">${notes}</div></div>` : "";
+      el.innerHTML = html`${head(w.length ? count(w.length, "wire") : "No wiring yet", w.length ? "Follow the colors. Each wire is one row." : "Ask for the wiring in Plan and it shows up here.")}
+        ${w.length ? html`<div class="split" style="${pic ? "--side:440px;gap:24px" : "grid-template-columns:minmax(0,640px)"};margin-top:0">${pic ? html`<div class="card wires" style="padding:10px">${pic}</div>` : ""}<div><div class="card list">${w.map((x) => html`<div class="li"><i class="wire" style="background:${x.color}"></i><div class="x"><div class="b">${x.name}</div><div class="m s">${x.b ? `${x.b}${x.bp ? `, ${x.bp}` : ""}` : x.note}</div></div><div class="b v">${x.ap ? `Pin ${x.ap.replace(/^(GPIO|IO)(?=\d)/i, "")}` : x.a}</div></div>`)}</div>${about}${pins.length ? html`<details class="card gap"${pins.some((x) => x.notes) ? html` open` : ""}><summary style="min-height:44px;display:flex;align-items:center;cursor:pointer" class="act b">What each pin does</summary>${pins.map((x) => row({ title: x.function || "Not said", sub: x.notes, right: html`<span class="b">Pin ${String(x.pin || "").replace(/^(GPIO|IO)(?=\d)/i, "")}</span>` }))}</details>` : ""}<div class="gap row wrap">${btn("Save the wiring", { icon: "download", href: url + "/export/wiring", download: true })}${btn("Save the pins", { icon: "download", href: url + "/export/pinout", download: true })}</div></div></div>` : html`<div class="card">${empty("cable", "Nothing to connect yet", "", btn("Go to Plan", { kind: "p", href: `#/projects/${enc(id)}/plan` }))}</div>${about}`}`;
+    },
+    case() {
+      const c = caseSize(design(), g);
+      const o = outside(c);
+      const b = boardSize(design(), g);
+      const n = placed(design(), g).length;
+      el.innerHTML = html`${head(`It fits in ${/^(8|11$|18$)/.test(String(o[0])) ? "an" : "a"} ${o[0]} × ${o[1]} × ${o[2]} mm case`, [n ? `${count(n, "part")} on the board` : "A starting size, until the plan has parts", c.cutouts.length ? `with ${count(c.cutouts.length, "opening")}` : ""].filter(Boolean).join(", ") + ".")}
+        <div class="split" style="--side:430px;gap:24px;margin-top:0"><div class="card stage3d"><div class="tools" style="z-index:1">${btn("Lid", { kind: "r", icon: "box", act: "lid", attrs: 'aria-pressed="true"' })}${btn("Pull apart", { kind: "r", icon: "unfold-vertical", act: "apart", attrs: 'aria-pressed="false"' })}${btn("Outline", { kind: "r", icon: "scan", act: "outline", attrs: 'aria-pressed="false"' })}<div class="sp"></div>${btn("Reset view", { kind: "r", icon: "rotate-ccw", act: "reset" })}</div></div>
+        <div class="col" style="gap:16px"><div><div class="lab">The circuit board, ${Math.round(b.w)} × ${Math.round(b.h)} mm</div><div class="card pcb" style="padding:6px">${boardDrawing(design(), g)}</div></div><div class="card list">${row({ title: "Walls", right: `${c.wall} mm` })}${row({ title: "Screw posts", right: c.holes.length })}${c.cutouts.map((k) => row({ title: cap(String(k.name || "Opening").replace(/_/g, " ").replace(/\busb\b/i, "USB")), sub: `On the ${k.face || "left"}`, right: `${k.width_mm || 10} × ${k.height_mm || 6} mm` }))}</div>${p.enclosure ? html`<div class="card"><div class="b">Notes</div><div class="m s" style="white-space:pre-wrap;margin-top:4px">${p.enclosure}</div></div>` : ""}</div></div>`;
+      const s = el.querySelector(".stage3d");
+      show3d(s, design(), g).then((x) => { if (gone || !s.isConnected) x?.stop(); else v3 = x; });
+    },
+    make() {
+      const shop = (kind) => sites.filter((s) => (kind === "pcb" ? /pcb|fab/i.test(s.kind) : !/pcb|fab/i.test(s.kind)));
+      const saveRow = (icon, title, sub, list) => html`<div class="li tight"><span class="tile">${ic(icon)}</span><div class="x"><div class="b">${title}</div><div class="m s">${sub}</div></div>${btn("Save", { icon: "download", act: "files", arg: list })}</div>`;
+      el.innerHTML = html`${head("Make it", "Send it to a shop, print it yourself, or save the files.")}
+        <div class="split" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:24px;margin-top:0"><div><div class="lab">Have the circuit board made</div><div class="card list">${shop("pcb").map((s) => html`<div class="li"><span class="tile">${ic("circuit-board")}</span><div class="x"><div class="b">${s.name}</div><div class="m s">Gets the files ready to upload</div></div>${btn("Get ready", { act: "ready", arg: s.id })}</div>`)}</div>
+        <div class="lab">Share the case</div><div class="card list">${shop("3d").map((s) => html`<div class="li"><span class="tile">${ic("box")}</span><div class="x"><div class="b">${s.name}</div><div class="m s">Gets the files ready to upload</div></div>${btn("Get ready", { act: "ready", arg: s.id })}</div>`)}</div></div>
+        <div><div class="lab">Save the files</div><div class="card list">${saveRow("printer", "Case, to 3D print", "3MF. Also STL, OBJ, STEP, OpenSCAD", "case")}${saveRow("circuit-board", "Circuit board, to order", "Gerber. Also KiCad and netlist", "board")}${saveRow("cable", "Wiring and pins", "Spreadsheets", "wires")}${saveRow("file-text", "Notes", "Circuit and case", "notes")}</div>
+        <div class="lab">Where you’ve shared it</div><div class="card">${links.map((l) => html`<div class="li tight"><div class="x"><div class="b">${l.site_name || l.site_id}</div><div class="m s">${[l.status === "prepared" ? `Files made ready${l.filename ? `: ${l.filename}` : ""}` : l.url, l.revision && `version ${l.revision}`].filter(Boolean).join(", ")}</div></div>${safeUrl(l.url) ? btn("Open", { icon: "external-link", href: safeUrl(l.url), blank: true }) : ""}${btn(ic("trash-2", 18), { kind: "sq", act: "unlink", arg: l.id, title: "Take this off the list" })}</div>`)}<form class="row wrap" data-form="link" style="${links.length ? "margin-top:12px" : ""}"><div style="width:150px">${choose({ name: "site", label: "Site", bare: true, options: sites.map((s) => [s.id, s.name]) })}</div><input class="in x" type="url" name="url" style="min-width:180px" placeholder="Paste the page’s address" aria-label="Address" required><button type="submit" class="btn">Add</button></form></div></div></div>`;
+    },
+  };
+  const chat = () => {
+    const c = el.querySelector(".chat");
+    if (!c) return;
+    c.innerHTML = p.conversation.length ? html`${p.conversation.map((m) => html`<div class="bub ${m.role === "user" ? "me" : ""}">${m.role === "user" ? m.content : spoken(m.content) || (m.live ? "Thinking" : "Done. The parts, wiring and case are up to date.")}</div>`)}` : html`<div class="empty" style="margin:auto">${ic("message-circle", 34)}<div class="b">What should it do?</div><div>Say it in your own words. You get parts, wiring and a case.</div></div>`;
+    c.scrollTop = c.scrollHeight;
+  };
+  const draw = () => { v3?.stop(); v3 = null; screens[tab](); };
+
+  async function say(q) {
+    if (ctl) return;
+    ctl = new AbortController();
+    const a = { role: "assistant", content: "", live: true };
+    p.conversation.push({ role: "user", content: q }, a);
+    if (tab === "plan") chat();
+    let end = {};
+    let text = "";
+    try {
+      await stream("/api/projects/ai/stream", { body: { message: q, project_id: id }, signal: ctl.signal }, (e) => {
+        if (e.delta) { text += e.delta; a.content = text; const b = [...el.querySelectorAll(".chat .bub")].at(-1); if (b) { b.textContent = spoken(text) || "Thinking"; b.parentNode.scrollTop = b.parentNode.scrollHeight; } }
+        if (e.done) end = e;
       });
-    });
+      if (noKey(text) && text.length < 120) throw new Error("The assistant needs a key first. Add one in Settings, The assistant.");
+      if (/^\(AI error/.test(text)) throw new Error("The assistant didn’t answer. Check its key in Settings, The assistant.");
+      if (!text) throw new Error("The assistant didn’t answer. Try again.");
+    } catch (e) {
+      p.conversation.splice(-2);
+      ctl = null;
+      if (gone) return;
+      if (tab === "plan") { chat(); const f = el.querySelector("[name=q]"); if (f && !f.value) f.value = q; }
+      throw e;
+    }
+    delete a.live;
+    ctl = null;
+    if (end.suggested_bom?.length) {
+      const old = Object.fromEntries(p.parts_bom.map((r) => [r.name.toLowerCase(), r.unit_price]));
+      p.parts_bom = end.suggested_bom.map((r) => ({ ...r, unit_price: r.unit_price ?? old[String(r.name).toLowerCase()] }));
+    }
+    const d = end.suggested_design;
+    if (d && (d.pin_outs?.length || d.wiring?.length || d.schematic || d.enclosure || d.placements?.length)) Object.entries(DESIGN).forEach(([k, v]) => { p[k] = d[k] || v; });
+    await save();
+    if (gone) return;
+    await Promise.all([recheck(), shape()]);
+    if (!gone) draw();
   }
 
-  document.getElementById("project-controller")?.addEventListener("change", onProjectControllerChange);
+  bind(el, {
+    click: {
+      mic: (_, b) => listen(b, (t) => { const f = el.querySelector("[name=q]"); f.value = (f.value + " " + t).trim(); }),
+      rename: async () => { const boards = byLab(await tryApi("/api/projects/templates")); const d = open(html`<form data-form="name"><h2>Edit this project</h2><div class="col" style="gap:16px;margin-top:18px">${field({ name: "title", label: "Name", value: p.title, attrs: "required" })}${field({ name: "description", label: "What it does", value: p.description, area: 3 })}${boards.length ? choose({ name: "controller", label: "Built around", value: p.controller || "", options: [...(boards.some((c) => c.id === p.controller) ? [] : [[p.controller || "", p.controller || "Not picked"]]), ...boards.map((c) => [c.id, c.name])], hint: "The assistant plans for this board." }) : ""}</div><div class="foot">${btn("Cancel", { act: "close" })}<button type="submit" class="btn p">Save</button></div></form>`, { on: { submit: { name: async (v) => { Object.assign(p, v); await save(); d.close(); draw(); } } } }); },
+      remove: async () => {
+        if (!(await sure({ title: `Delete ${p.title}?`, body: "Its plan, parts list, wiring and case go with it. You can’t get them back.", yes: "Delete it", bad: true }))) return;
+        clearTimeout(timer);
+        timer = null;
+        await api(url, { method: "DELETE" });
+        location.hash = "#/projects";
+      },
+      check: async () => { if (timer) await save(); await recheck(); draw(); toast("Checked against your lab."); },
+      drop: async (i) => { if (timer) await save(); const n = p.parts_bom[i].name; await api(`${url}/bom/items/${i}`, { method: "DELETE" }); p.parts_bom.splice(i, 1); draw(); toast(`${n} is off the list.`); },
+      add: () => addPart(),
+      arrived: () => arrived(),
+      lid: (_, b) => v3 && b.setAttribute("aria-pressed", v3.toggle("lid")),
+      apart: (_, b) => v3 && b.setAttribute("aria-pressed", v3.toggle("apart")),
+      outline: (_, b) => v3 && b.setAttribute("aria-pressed", v3.toggle("outline")),
+      reset: () => v3?.reset(),
+      files: (which) => {
+        const e = url + "/export/";
+        const all = { case: ["Case, to 3D print", [["3MF", "Best for most printers", "enclosure?format=3mf"], ["STL", "Works everywhere", "enclosure?format=stl"], ["STEP", "To change in CAD", "enclosure?format=step"], ["OBJ", "For 3D art tools", "enclosure?format=obj"], ["OpenSCAD", "The case as code", "enclosure?format=scad"]]], board: ["Circuit board, to order", [["Gerber", "What board shops ask for", "pcb?format=gerber"], ["KiCad", "To change the board", "pcb?format=kicad"], ["Netlist", "Just the connections", "pcb?format=netlist"]]], wires: ["Wiring and pins", [["Wiring", "Every connection", "wiring"], ["Pins", "What each pin does", "pinout"]]], notes: ["Notes", [["Circuit", "Text", "schematic"], ["Case", "Text", "enclosure?format=md"]]] }[which];
+        open(html`<div class="row"><h2 class="x">${all[0]}</h2>${btn(ic("x"), { kind: "sq", act: "close", title: "Close" })}</div><div style="margin-top:10px">${all[1].map(([n, s, u]) => row({ title: n, sub: s, href: e + u, download: true }))}</div>`, { label: all[0] });
+      },
+      ready: async (site) => {
+        const r = await api(url + "/upload-to", { body: { site } });
+        const n = sites.find((s) => s.id === site)?.name || site;
+        links = (await tryApi(url + "/maker-links")).links || [];
+        draw();
+        open(html`<h2>Ready for ${n}</h2><div class="m" style="margin-top:8px">${r.instructions}</div><div class="card raise list" style="margin-top:18px">${row({ icon: "download", title: "1. Save the file", sub: `${r.filename}, ${size(r.size_bytes)}`, href: r.download_url, download: true })}${row({ icon: "external-link", title: `2. Upload it to ${n}`, sub: "Opens their site", href: safeUrl(r.upload_url), blank: true })}</div><div class="m s" style="margin-top:14px">Nothing has been sent or ordered.</div><div class="foot">${btn("Done", { act: "close", kind: "p" })}</div>`, { label: `Ready for ${n}` });
+      },
+      unlink: async (l) => { if (!(await sure({ title: "Take this off the list?", body: "Only this note goes. Whatever is on their site stays there.", yes: "Take it off" }))) return; await api(`${url}/maker-links/${enc(l)}`, { method: "DELETE" }); links = links.filter((x) => x.id !== l); draw(); },
+    },
+    submit: {
+      say: async (v) => { if (!v.q) return; el.querySelector("[name=q]").value = ""; await say(v.q); },
+      link: async (v) => { await api(url + "/maker-links", { body: { site_id: v.site, url: v.url } }); links = (await tryApi(url + "/maker-links")).links || []; draw(); toast("Added."); },
+    },
+  });
+  el.addEventListener("change", (e) => {
+    const [k, i] = (e.target.name || "").split(":");
+    if (k === "price") { const n = e.target.value.replace(/[^\d.]/g, ""); p.parts_bom[i].unit_price = n === "" ? null : Number(n) || 0; }
+    else if (k === "qty") { const r = p.parts_bom[i]; r.quantity = Math.max(1, parseInt(e.target.value, 10) || 1); r.shortfall = Math.max(0, r.quantity - (r.qty_on_hand || 0)); }
+    else return;
+    const at = e.target.name;
+    soon();
+    draw();
+    mark("now");
+    // Keep the keyboard where the person was headed.
+    const f = [...el.querySelectorAll(".buy input")];
+    (f[f.findIndex((x) => x.name === at) + 1] || f.at(-1))?.focus({ preventScroll: true });
+  });
 
-  function loadProjectsList() {
-    const sel = document.getElementById("project-select");
-    if (!sel) return;
-    fetch("/api/projects")
-      .then((r) => r.json())
-      .then((data) => {
-        const list = data.projects || [];
-        const cur = sel.value;
-        sel.innerHTML = '<option value="">— New or select —</option>' + list.map((p) => '<option value="' + escapeHtml(p.id) + '">' + escapeHtml(p.title || p.id) + "</option>").join("");
-        if (cur) sel.value = cur;
-      })
-      .catch(() => {});
-  }
-
-  const BOM_ADD_CATEGORIES = ["component", "board", "module", "tool", "other"];
-
-  function formatCurrency(n) {
-    if (n == null || isNaN(n) || n === "") return "—";
-    const num = Number(n);
-    if (num === 0) return "$0.00";
-    return "$" + num.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  }
-
-  function computeBomTotal(bom) {
-    const rows = bom || [];
-    let total = 0;
-    for (let i = 0; i < rows.length; i++) {
-      const qty = Number(rows[i].quantity) || 0;
-      const up = Number(rows[i].unit_price);
-      if (!isNaN(up) && up >= 0) total += qty * up;
-    }
-    return total;
-  }
-
-  function updateProjectCost() {
-    const el = document.getElementById("project-cost-summary");
-    if (!el) return;
-    const total = computeBomTotal(currentBom);
-    const hasAnyPrice = (currentBom || []).some((r) => r.unit_price != null && r.unit_price !== "" && !isNaN(Number(r.unit_price)));
-    if (!hasAnyPrice && total === 0) {
-      el.textContent = "";
-      el.className = "project-cost-summary";
-      return;
-    }
-    el.textContent = "Project cost: " + formatCurrency(total);
-    el.className = "project-cost-summary project-cost-summary-visible";
-  }
-
-  function renderBom(bom) {
-    const tbody = document.getElementById("project-bom-tbody");
-    if (!tbody) return;
-    const rows = bom || [];
-    const projectId = currentProjectId;
-    tbody.innerHTML = rows
-      .map(
-        (r, idx) => {
-          const catOpts = BOM_ADD_CATEGORIES.map((c) => '<option value="' + escapeHtml(c) + '">' + escapeHtml(c) + "</option>").join("");
-          const qty = Number(r.quantity) || 0;
-          const up = r.unit_price != null && r.unit_price !== "" ? Number(r.unit_price) : NaN;
-          const lineTotal = !isNaN(up) && up >= 0 ? qty * up : null;
-          const upVal = (r.unit_price != null && r.unit_price !== "") ? String(r.unit_price) : "";
-          return (
-            "<tr data-bom-index=\"" + idx + "\">" +
-            "<td>" + escapeHtml(r.name || "—") + "</td>" +
-            "<td>" + escapeHtml(r.part_number || "—") + "</td>" +
-            "<td>" + (r.quantity ?? "—") + "</td>" +
-            "<td><input type=\"number\" step=\"0.01\" min=\"0\" placeholder=\"0\" class=\"bom-unit-price\" data-index=\"" + idx + "\" value=\"" + escapeHtml(upVal) + "\" aria-label=\"Unit price for row " + (idx + 1) + "\"></td>" +
-            "<td class=\"bom-line-total\">" + (lineTotal != null ? formatCurrency(lineTotal) : "—") + "</td>" +
-            "<td>" + (r.qty_on_hand != null ? r.qty_on_hand : "—") + "</td>" +
-            "<td>" + (r.shortfall != null && r.shortfall > 0 ? r.shortfall : "—") + "</td>" +
-            "<td class=\"bom-actions\">" +
-            "<button type=\"button\" class=\"bom-remove-btn\" data-index=\"" + idx + "\">Remove from BOM</button> " +
-            "<select class=\"bom-add-category\" data-index=\"" + idx + "\"><option value=\"\">Category</option>" + catOpts + "</select> " +
-            "<button type=\"button\" class=\"bom-add-to-inv-btn\" data-index=\"" + idx + "\">Add to inventory</button>" +
-            "</td></tr>"
-          );
-        }
-      )
-      .join("");
-    tbody.querySelectorAll(".bom-unit-price").forEach((input) => {
-      const idx = parseInt(input.getAttribute("data-index"), 10);
-      input.addEventListener("input", () => {
-        const val = input.value.trim();
-        if (!currentBom[idx]) return;
-        currentBom[idx].unit_price = val === "" ? undefined : (parseFloat(val) || 0);
-        const qty = Number(currentBom[idx].quantity) || 0;
-        const up = Number(currentBom[idx].unit_price);
-        const lineEl = input.closest("tr")?.querySelector(".bom-line-total");
-        if (lineEl) lineEl.textContent = (!isNaN(up) && up >= 0) ? formatCurrency(qty * up) : "—";
-        updateProjectCost();
-      });
-      input.addEventListener("change", () => {
-        const val = input.value.trim();
-        if (!currentBom[idx]) return;
-        currentBom[idx].unit_price = val === "" ? undefined : (parseFloat(val) || 0);
-        updateProjectCost();
-      });
-    });
-    tbody.querySelectorAll(".bom-remove-btn").forEach((btn) => {
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        const index = parseInt(btn.getAttribute("data-index"), 10);
-        if (!projectId) return;
-        fetch("/api/projects/" + encodeURIComponent(projectId) + "/bom/items/" + index, { method: "DELETE" })
-          .then((r) => r.json())
-          .then((data) => {
-            if (data.error) throw new Error(data.error);
-            currentBom = data.parts_bom || [];
-            renderBom(currentBom);
-            updateProjectCost();
-          })
-          .catch((err) => alert(err.message));
-      });
-    });
-    tbody.querySelectorAll(".bom-add-to-inv-btn").forEach((btn) => {
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        const index = parseInt(btn.getAttribute("data-index"), 10);
-        const row = btn.closest("tr");
-        const select = row ? row.querySelector(".bom-add-category") : null;
-        const category = (select && select.value || "component").trim();
-        if (!projectId) return;
-        fetch("/api/inventory/from-bom", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ project_id: projectId, bom_index: index, category }),
-        })
-          .then((r) => r.json())
-          .then((data) => {
-            if (data.error) throw new Error(data.error);
-            alert(data.message || "Added to inventory. Run scripts/build_db.py to refresh the database.");
-          })
-          .catch((err) => alert(err.message));
-      });
-    });
-    updateProjectCost();
-  }
-
-  function renderProjectMessages(msgs) {
-    const el = document.getElementById("project-messages");
-    if (!el) return;
-    const list = msgs || [];
-    el.innerHTML = list
-      .map((m) => '<div class="project-msg project-msg-' + escapeHtml(m.role || "user") + '">' + escapeHtml(m.content || "").slice(0, 2000) + "</div>")
-      .join("");
-    el.scrollTop = el.scrollHeight;
-  }
-
-  function renderDesign(design) {
-    const d = design || currentDesign;
-    const pinoutTbody = document.getElementById("project-pinout-tbody");
-    if (pinoutTbody) {
-      const rows = d.pin_outs || [];
-      pinoutTbody.innerHTML = rows
-        .map((r) => "<tr><td>" + escapeHtml(r.pin || "—") + "</td><td>" + escapeHtml(r.function || "—") + "</td><td>" + escapeHtml(r.notes || "—") + "</td></tr>")
-        .join("");
-    }
-    const wiringTbody = document.getElementById("project-wiring-tbody");
-    if (wiringTbody) {
-      const rows = d.wiring || [];
-      wiringTbody.innerHTML = rows
-        .map((r) => "<tr><td>" + escapeHtml(r.from || "—") + "</td><td>" + escapeHtml(r.to || "—") + "</td><td>" + escapeHtml(r.net || "—") + "</td></tr>")
-        .join("");
-    }
-    const schematicEl = document.getElementById("project-schematic-text");
-    if (schematicEl) schematicEl.textContent = d.schematic || "";
-    const enclosureEl = document.getElementById("project-enclosure-text");
-    if (enclosureEl) enclosureEl.textContent = d.enclosure || "";
-    drawPcbPreview(d, currentGeometry);
-    update3dPreview(d, currentGeometry);
-  }
-
-  function parseBoardSizeMm(design, geom) {
-    if (geom && geom.pcb_outline && geom.pcb_outline.length_mm && geom.pcb_outline.width_mm) {
-      return { w: geom.pcb_outline.length_mm, h: geom.pcb_outline.width_mm };
-    }
-    if (design && design.pcb_outline && design.pcb_outline.length_mm && design.pcb_outline.width_mm) {
-      return { w: design.pcb_outline.length_mm, h: design.pcb_outline.width_mm };
-    }
-    const text = [design.schematic || "", design.enclosure || ""].join(" ");
-    const m = text.match(/(\d+)\s*[x×]\s*(\d+)(?:\s*[x×]\s*(\d+))?\s*mm/i) || text.match(/(\d+)\s*mm\s*[x×]\s*(\d+)/i);
-    if (m) return { w: Math.min(200, Math.max(20, parseInt(m[1], 10))), h: Math.min(200, Math.max(20, parseInt(m[2], 10))) };
-    return { w: 80, h: 60 };
-  }
-
-  function drawPcbPreview(design, geom) {
-    const canvas = document.getElementById("project-pcb-preview");
-    if (!canvas) return;
-    const d = design || currentDesign;
-    const g = geom || currentGeometry;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    const cw = 400;
-    const ch = 280;
-    if (canvas.width !== cw) canvas.width = cw;
-    if (canvas.height !== ch) canvas.height = ch;
-    const pad = 24;
-    const { w: boardW, h: boardH } = parseBoardSizeMm(d, g);
-    const scaleMm = Math.min((cw - pad * 2) / boardW, (ch - pad * 2) / boardH);
-    const ox = (cw - boardW * scaleMm) / 2;
-    const oy = (ch - boardH * scaleMm) / 2;
-    ctx.fillStyle = "#0d1117";
-    ctx.fillRect(0, 0, cw, ch);
-    ctx.strokeStyle = "#30363d";
-    ctx.lineWidth = 1;
-    ctx.strokeRect(0, 0, cw, ch);
-    // PCB solder mask green outline
-    ctx.fillStyle = "#123524";
-    ctx.strokeStyle = "#3fb950";
-    ctx.lineWidth = 2;
-    ctx.fillRect(ox, oy, boardW * scaleMm, boardH * scaleMm);
-    ctx.strokeRect(ox, oy, boardW * scaleMm, boardH * scaleMm);
-
-    const placements = (g && g.placements && g.placements.length ? g.placements : d.placements) || [];
-    const boardCx = ox + (boardW * scaleMm) / 2;
-    const boardCy = oy + (boardH * scaleMm) / 2;
-    ctx.font = "10px system-ui, sans-serif";
-
-    if (placements.length) {
-      const centers = [];
-      placements.forEach((p, idx) => {
-        const pw = Math.max(10, (p.length_mm || 16) * scaleMm);
-        const ph = Math.max(8, (p.width_mm || 12) * scaleMm);
-        const px = boardCx + (p.x_mm || 0) * scaleMm;
-        const py = boardCy + (p.y_mm || 0) * scaleMm;
-        centers.push([px, py]);
-        ctx.fillStyle = idx === 0 ? "#1f6feb" : "#238636";
-        ctx.strokeStyle = "#79c0ff";
-        ctx.lineWidth = 1.2;
-        ctx.fillRect(px - pw / 2, py - ph / 2, pw, ph);
-        ctx.strokeRect(px - pw / 2, py - ph / 2, pw, ph);
-        ctx.fillStyle = "#f0f6fc";
-        ctx.textAlign = "center";
-        ctx.fillText((p.ref_des || p.name || "U" + (idx + 1)).slice(0, 12), px, py + 3);
-      });
-      // Ratsnest lines between placed parts
-      if (centers.length > 1) {
-        ctx.strokeStyle = "rgba(255, 211, 61, 0.7)";
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        for (let i = 0; i < centers.length - 1; i++) {
-          ctx.moveTo(centers[i][0], centers[i][1]);
-          ctx.lineTo(centers[i + 1][0], centers[i + 1][1]);
-        }
-        ctx.stroke();
-      }
-    } else {
-      const wiring = d.wiring || [];
-      const pinOuts = d.pin_outs || [];
-      const refs = new Set();
-      wiring.forEach((r) => {
-        if (r.from) refs.add(r.from.split(/[.]/)[0] || r.from);
-        if (r.to) refs.add(r.to.split(/[.]/)[0] || r.to);
-      });
-      if (refs.size === 0 && pinOuts.length) refs.add("MCU");
-      const refList = Array.from(refs).slice(0, 8);
-      const compW = (boardW * scaleMm * 0.9) / Math.max(1, refList.length);
-      const compH = Math.min(20, boardH * scaleMm * 0.25);
-      refList.forEach((ref, i) => {
-        const x = ox + (boardW * scaleMm - refList.length * (compW + 4)) / 2 + i * (compW + 4) + 2;
-        const y = oy + (boardH * scaleMm) / 2 - compH / 2;
-        ctx.fillStyle = "#238636";
-        ctx.fillRect(x, y, compW, compH);
-        ctx.strokeStyle = "#2ea043";
-        ctx.strokeRect(x, y, compW, compH);
-        ctx.fillStyle = "#c9d1d9";
-        ctx.textAlign = "center";
-        ctx.fillText(ref, x + compW / 2, y + compH / 2 + 3);
-      });
-    }
-    ctx.fillStyle = "#8b949e";
-    ctx.textAlign = "left";
-    ctx.fillText(boardW.toFixed(0) + " × " + boardH.toFixed(0) + " mm", ox + 4, oy - 6);
-  }
-
-  let scene3d = null;
-  let camera3d = null;
-  let renderer3d = null;
-  let controls3d = null;
-  let assemblyGroup3d = null;
-  let animationId3d = null;
-  let wireframe3d = false;
-  let showLid3d = true;
-  let exploded3d = false;
-
-  function init3dPreview() {
-    const container = document.getElementById("project-3d-preview");
-    if (!container || typeof THREE === "undefined") return;
-    if (scene3d) return;
-    const width = container.clientWidth || 420;
-    const height = container.clientHeight || 280;
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0d1117);
-    const camera = new THREE.PerspectiveCamera(48, width / height, 0.5, 1500);
-    camera.position.set(130, 95, 130);
-    camera.lookAt(0, 15, 0);
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
-    renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
-    container.appendChild(renderer.domElement);
-    const controls = THREE.OrbitControls ? new THREE.OrbitControls(camera, renderer.domElement) : null;
-    if (controls) {
-      controls.enableDamping = true;
-      controls.dampingFactor = 0.06;
-    }
-    const grid = new THREE.GridHelper(240, 24, 0x30363d, 0x161b22);
-    scene.add(grid);
-    scene.add(new THREE.AmbientLight(0x606c88, 0.9));
-    const dir = new THREE.DirectionalLight(0xffffff, 0.9);
-    dir.position.set(80, 140, 90);
-    scene.add(dir);
-    const fill = new THREE.DirectionalLight(0x58a6ff, 0.35);
-    fill.position.set(-70, 50, -60);
-    scene.add(fill);
-    const group = new THREE.Group();
-    scene.add(group);
-    scene3d = scene;
-    camera3d = camera;
-    renderer3d = renderer;
-    controls3d = controls;
-    assemblyGroup3d = group;
-    function animate() {
-      animationId3d = requestAnimationFrame(animate);
-      if (controls3d) controls3d.update();
-      if (renderer3d && scene3d && camera3d) renderer3d.render(scene3d, camera3d);
-    }
-    animate();
-    window.addEventListener("resize", on3dPreviewResize);
-  }
-
-  function on3dPreviewResize() {
-    const container = document.getElementById("project-3d-preview");
-    if (!container || !renderer3d || !camera3d) return;
-    const w = container.clientWidth || 420;
-    const h = container.clientHeight || 280;
-    renderer3d.setSize(w, h);
-    camera3d.aspect = w / h;
-    camera3d.updateProjectionMatrix();
-  }
-
-  function parseEnclosureMm(design, geom) {
-    if (geom && geom.enclosure_params && geom.enclosure_params.inner_length_mm) {
-      const e = geom.enclosure_params;
-      return {
-        il: e.inner_length_mm,
-        iw: e.inner_width_mm,
-        ih: e.inner_height_mm,
-        wall: e.wall_mm || 2.4,
-        lid_h: e.lid_height_mm || 3.0,
-        lid: e.lid !== false,
-        cutouts: e.cutouts || [],
-        holes: e.mounting_holes || [],
-      };
-    }
-    const text = (design && design.enclosure) || "";
-    const m = text.match(/(\d+)\s*[x×]\s*(\d+)\s*[x×]\s*(\d+)\s*mm/i) || text.match(/(\d+)\s*mm\s*[x×]\s*(\d+)\s*mm\s*[x×]\s*(\d+)/i);
-    if (m) {
-      return {
-        il: Math.min(300, Math.max(15, parseInt(m[1], 10))),
-        iw: Math.min(300, Math.max(15, parseInt(m[2], 10))),
-        ih: Math.min(200, Math.max(10, parseInt(m[3], 10))),
-        wall: 2.4,
-        lid_h: 3.0,
-        lid: true,
-        cutouts: [],
-        holes: [],
-      };
-    }
-    const m2 = text.match(/(\d+)\s*[x×]\s*(\d+)\s*mm/i);
-    if (m2) {
-      return { il: Math.min(300, parseInt(m2[1], 10)), iw: Math.min(300, parseInt(m2[2], 10)), ih: 30, wall: 2.4, lid_h: 3.0, lid: true, cutouts: [], holes: [] };
-    }
-    return { il: 80, iw: 60, ih: 30, wall: 2.4, lid_h: 3.0, lid: true, cutouts: [], holes: [] };
-  }
-
-  function clearGroup3d(group) {
-    while (group.children.length > 0) {
-      const child = group.children.pop();
-      if (child.geometry) child.geometry.dispose();
-      if (child.material) {
-        if (Array.isArray(child.material)) child.material.forEach((m) => m.dispose());
-        else child.material.dispose();
-      }
-    }
-  }
-
-  function update3dPreview(design, geom) {
-    const container = document.getElementById("project-3d-preview");
-    if (!container) return;
-    if (typeof THREE === "undefined") {
-      init3dPreviewWhenReady(design, geom);
-      return;
-    }
-    if (!scene3d) init3dPreview();
-    if (!assemblyGroup3d) return;
-    clearGroup3d(assemblyGroup3d);
-
-    const d = design || currentDesign;
-    const g = geom || currentGeometry;
-    const enc = parseEnclosureMm(d, g);
-    const ol = enc.il + 2 * enc.wall;
-    const ow = enc.iw + 2 * enc.wall;
-    const oh = enc.ih + enc.wall;
-    const explodeLift = exploded3d ? 26 : 0;
-
-    // Translucent enclosure walls (Three.js Y = height, X = length, Z = width)
-    const wallMat = new THREE.MeshPhongMaterial({
-      color: 0x30363d,
-      transparent: true,
-      opacity: wireframe3d ? 0.9 : 0.35,
-      wireframe: wireframe3d,
-      side: THREE.DoubleSide,
-    });
-    const addBox = (lx, hy, wz, cx, cy, cz, mat) => {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(lx, hy, wz), mat);
-      mesh.position.set(cx, cy, cz);
-      assemblyGroup3d.add(mesh);
-      return mesh;
+  async function addPart() {
+    const items = await loadItems();
+    const d = open(html`<div class="row"><h2 class="x">Add a part</h2>${btn(ic("x"), { kind: "sq", act: "close", title: "Close" })}</div><input class="in" type="search" name="find" placeholder="Name or number" aria-label="Find a part" style="margin-top:16px"><div class="found" style="margin-top:8px;height:380px;overflow:auto"></div>`, { label: "Add a part", on: {
+      click: {
+        take: async (i) => { if (timer) await save(); const r = await api(url + "/bom/items", { body: { item_id: i, quantity: 1 } }); const old = p.parts_bom; p.parts_bom = r.parts_bom.map((x, n) => ({ ...x, unit_price: x.unit_price ?? old[n]?.unit_price })); await recheck(); d.close(); draw(); },
+        own: async () => { p.parts_bom.push({ name: d.querySelector("[name=find]").value.trim(), quantity: 1 }); await save(); await recheck(); d.close(); draw(); },
+      },
+      input: { find: () => list() },
+    } });
+    const list = () => {
+      const q = d.querySelector("[name=find]").value.trim();
+      const l = items.filter((i) => !q || [i.name, i.part_number, i.model].join(" ").toLowerCase().includes(q.toLowerCase())).slice(0, 40);
+      d.querySelector(".found").innerHTML = html`${l.map((i) => row({ icon: KIND_ICON[i.category], title: i.name, sub: i.quantity > 0 ? `${i.quantity} in the lab` : "None on hand", act: "take", arg: i.id }))}${q ? row({ icon: "plus", title: `Add “${q}” anyway`, sub: "Something you don’t have in the lab", act: "own" }) : ""}`;
     };
-
-    // Floor + 4 side walls
-    addBox(ol, enc.wall, ow, 0, enc.wall / 2, 0, wallMat);
-    addBox(enc.wall, enc.ih, ow, -(enc.il + enc.wall) / 2, enc.wall + enc.ih / 2, 0, wallMat);
-    addBox(enc.wall, enc.ih, ow, (enc.il + enc.wall) / 2, enc.wall + enc.ih / 2, 0, wallMat);
-    addBox(enc.il, enc.ih, enc.wall, 0, enc.wall + enc.ih / 2, -(enc.iw + enc.wall) / 2, wallMat);
-    addBox(enc.il, enc.ih, enc.wall, 0, enc.wall + enc.ih / 2, (enc.iw + enc.wall) / 2, wallMat);
-
-    // Outer edge wireframe outline for crisp depth cues
-    const outlineGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(ol, oh, ow));
-    const outlineLine = new THREE.LineSegments(outlineGeo, new THREE.LineBasicMaterial({ color: 0x58a6ff }));
-    outlineLine.position.set(0, oh / 2, 0);
-    assemblyGroup3d.add(outlineLine);
-
-    // Corner mounting standoffs
-    const standoffMat = new THREE.MeshPhongMaterial({ color: 0xd29922, wireframe: wireframe3d });
-    (enc.holes || []).slice(0, 8).forEach((h) => {
-      const cyl = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.5, 4, 16), standoffMat);
-      cyl.position.set(h.x_mm || 0, enc.wall + 2, h.y_mm || 0);
-      assemblyGroup3d.add(cyl);
-    });
-
-    // Optional translucent lid
-    if (enc.lid && showLid3d) {
-      const lidMat = new THREE.MeshPhongMaterial({
-        color: 0x58a6ff,
-        transparent: true,
-        opacity: wireframe3d ? 0.9 : 0.22,
-        wireframe: wireframe3d,
-      });
-      addBox(ol, enc.lid_h, ow, 0, oh + enc.lid_h / 2 + explodeLift * 1.4, 0, lidMat);
-    }
-
-    // Cutout markers (amber glowing pads on wall faces)
-    const cutMat = new THREE.MeshBasicMaterial({ color: 0xffa657, transparent: true, opacity: 0.75 });
-    (enc.cutouts || []).forEach((c) => {
-      const face = (c.face || "left").toLowerCase();
-      const cw = c.width_mm || 10;
-      const ch = c.height_mm || 6;
-      const cx = c.x_mm || enc.iw / 2;
-      const cy = c.y_mm || enc.ih / 2;
-      if (face === "left") addBox(enc.wall + 0.8, ch, cw, -(enc.il + enc.wall) / 2, enc.wall + cy, cx - enc.iw / 2, cutMat);
-      else if (face === "right") addBox(enc.wall + 0.8, ch, cw, (enc.il + enc.wall) / 2, enc.wall + cy, cx - enc.iw / 2, cutMat);
-      else if (face === "front") addBox(cw, ch, enc.wall + 0.8, cx - enc.il / 2, enc.wall + cy, -(enc.iw + enc.wall) / 2, cutMat);
-      else if (face === "back") addBox(cw, ch, enc.wall + 0.8, cx - enc.il / 2, enc.wall + cy, (enc.iw + enc.wall) / 2, cutMat);
-      else if (face === "top" && showLid3d) addBox(cw, enc.lid_h + 0.8, ch, cx - enc.il / 2, oh + enc.lid_h / 2 + explodeLift * 1.4, cy - enc.iw / 2, cutMat);
-    });
-
-    // PCB slab seated on standoffs
-    const pcbSize = parseBoardSizeMm(d, g);
-    const pcbThick = (g && g.pcb_outline && g.pcb_outline.thickness_mm) || 1.6;
-    const pcbY = enc.wall + 4 + pcbThick / 2 + explodeLift * 0.5;
-    const pcbMat = new THREE.MeshPhongMaterial({ color: 0x1a7f37, wireframe: wireframe3d });
-    addBox(pcbSize.w, pcbThick, pcbSize.h, 0, pcbY, 0, pcbMat);
-
-    // Placed BOM parts as color-coded 3D primitives
-    const placements = (g && g.placements && g.placements.length ? g.placements : d.placements) || [];
-    const palette = [0x1f6feb, 0x8957e5, 0xda3633, 0xd29922, 0x2ea043, 0x39c5cf];
-    placements.forEach((p, idx) => {
-      const pl = Math.max(2, p.length_mm || 20);
-      const pw = Math.max(2, p.width_mm || 15);
-      const ph = Math.max(1.5, p.height_mm || 8);
-      const pMat = new THREE.MeshPhongMaterial({ color: palette[idx % palette.length], wireframe: wireframe3d });
-      let mesh;
-      if ((p.shape || "").toLowerCase() === "cylinder") {
-        mesh = new THREE.Mesh(new THREE.CylinderGeometry(pl / 2, pl / 2, ph, 20), pMat);
-      } else {
-        mesh = new THREE.Mesh(new THREE.BoxGeometry(pl, ph, pw), pMat);
-      }
-      const py = pcbY + pcbThick / 2 + ph / 2 + explodeLift * 0.35;
-      mesh.position.set(p.x_mm || 0, py, p.y_mm || 0);
-      if (p.rotation_deg) mesh.rotation.y = (p.rotation_deg * Math.PI) / 180;
-      assemblyGroup3d.add(mesh);
-    });
-
-    const dimsEl = document.getElementById("project-3d-dims");
-    if (dimsEl) {
-      dimsEl.textContent =
-        "Outer: " + ol.toFixed(0) + "×" + ow.toFixed(0) + "×" + (oh + (enc.lid ? enc.lid_h : 0)).toFixed(0) +
-        " mm · Wall: " + enc.wall + " mm · Parts: " + placements.length + " · Cutouts: " + (enc.cutouts || []).length;
-    }
+    list();
+    d.querySelector("input").focus();
   }
 
-  function init3dPreviewWhenReady(design, geom) {
-    if (typeof THREE !== "undefined") {
-      init3dPreview();
-      update3dPreview(design, geom);
-      return;
-    }
-    setTimeout(() => init3dPreviewWhenReady(design, geom), 100);
+  function arrived() {
+    const l = p.parts_bom.map((r, i) => ({ r, i }));
+    const d = open(html`<form data-form="in"><h2>What arrived?</h2><div class="m" style="margin-top:6px">Parts you already have get their count raised. New ones are added to Parts.</div><div style="margin-top:14px">${l.map(({ r, i }) => html`<div class="li tight"><input type="checkbox" role="switch" class="sw" name="on:${i}" aria-label="${r.name}"${short(r) ? html` checked` : ""}><div class="x"><div class="b">${r.name}</div><div class="m s">${r.quantity} for this project${r.qty_on_hand ? ` · ${r.qty_on_hand} in the lab now` : ""}</div></div><div style="width:150px">${choose({ name: `kind:${i}`, label: `Kind of ${r.name}`, bare: true, value: "component", options: Object.entries(KIND_ONE) })}</div></div>`)}</div><div class="foot">${btn("Cancel", { act: "close" })}<button type="submit" class="btn p">Add to the lab</button></div></form>`, { cls: "big", label: "What arrived", on: { submit: { in: async (v) => {
+      const on = l.filter(({ i }) => v[`on:${i}`]);
+      if (!on.length) throw new Error("Tick at least one.");
+      if (timer) await save();
+      for (const { i } of on) await api("/api/inventory/from-bom", { body: { project_id: id, bom_index: i, category: v[`kind:${i}`] } });
+      forget();
+      await recheck();
+      d.close();
+      draw();
+      toast(`${count(on.length, "part")} updated in the lab.`);
+    } } } });
   }
 
-  document.getElementById("btn-3d-wireframe")?.addEventListener("click", () => {
-    wireframe3d = !wireframe3d;
-    update3dPreview(currentDesign, currentGeometry);
-  });
-  document.getElementById("btn-3d-lid")?.addEventListener("click", () => {
-    showLid3d = !showLid3d;
-    update3dPreview(currentDesign, currentGeometry);
-  });
-  document.getElementById("btn-3d-explode")?.addEventListener("click", () => {
-    exploded3d = !exploded3d;
-    update3dPreview(currentDesign, currentGeometry);
-  });
-  document.getElementById("btn-3d-reset")?.addEventListener("click", () => {
-    if (camera3d && controls3d) {
-      camera3d.position.set(130, 95, 130);
-      controls3d.target.set(0, 15, 0);
-      controls3d.update();
-    }
-  });
-
-  function setProjectExportLinks(projectId) {
-    const ids = [
-      "btn-export-pinout",
-      "btn-export-wiring",
-      "btn-export-schematic",
-      "btn-export-enclosure",
-      "btn-export-enclosure-scad",
-      "btn-export-enclosure-stl",
-      "btn-export-enclosure-3mf",
-      "btn-export-enclosure-obj",
-      "btn-export-enclosure-step",
-      "btn-export-pcb-netlist",
-      "btn-export-pcb-kicad",
-      "btn-export-pcb-gerber",
-    ];
-    if (!projectId) {
-      ids.forEach((id) => {
-        const a = document.getElementById(id);
-        if (a) a.href = "#";
-      });
-      return;
-    }
-    const base = "/api/projects/" + encodeURIComponent(projectId) + "/export/";
-    const map = {
-      "btn-export-pinout": base + "pinout",
-      "btn-export-wiring": base + "wiring",
-      "btn-export-schematic": base + "schematic",
-      "btn-export-enclosure": base + "enclosure?format=md",
-      "btn-export-enclosure-scad": base + "enclosure?format=scad",
-      "btn-export-enclosure-stl": base + "enclosure?format=stl",
-      "btn-export-enclosure-3mf": base + "enclosure?format=3mf",
-      "btn-export-enclosure-obj": base + "enclosure?format=obj",
-      "btn-export-enclosure-step": base + "enclosure?format=step",
-      "btn-export-pcb-netlist": base + "pcb?format=netlist",
-      "btn-export-pcb-kicad": base + "pcb?format=kicad",
-      "btn-export-pcb-gerber": base + "pcb?format=gerber",
-    };
-    Object.entries(map).forEach(([id, href]) => {
-      const a = document.getElementById(id);
-      if (a) a.href = href;
-    });
-  }
-
-  function loadProjectGeometry(projectId) {
-    if (!projectId) {
-      currentGeometry = null;
-      return;
-    }
-    fetch("/api/projects/" + encodeURIComponent(projectId) + "/geometry")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (data && data.geometry) {
-          currentGeometry = data.geometry;
-          drawPcbPreview(currentDesign, currentGeometry);
-          update3dPreview(currentDesign, currentGeometry);
-        }
-      })
-      .catch(() => {});
-  }
-
-  function renderMakerLinks(links) {
-    const el = document.getElementById("project-maker-links-list");
-    if (!el) return;
-    const list = links || [];
-    if (!list.length) {
-      el.innerHTML = '<span style="color:var(--text-muted);font-size:0.8rem;">No maker uploads or links recorded for this project yet.</span>';
-      return;
-    }
-    el.innerHTML = list
-      .map((ln) => {
-        const href = safeUrl(ln.url);
-        const siteLabel = escapeHtml(ln.site_name || ln.site_id || "Site");
-        const rev = escapeHtml(ln.revision || "");
-        const fileNote = ln.filename ? " · " + escapeHtml(ln.filename) : "";
-        return (
-          '<div style="display:flex;align-items:center;gap:0.5rem;margin-top:0.3rem;font-size:0.8125rem;">' +
-          "<strong>" + siteLabel + "</strong>" +
-          (rev ? " <code>" + rev + "</code>" : "") +
-          fileNote +
-          (href ? ' <a href="' + escapeHtml(href) + '" target="_blank" rel="noopener">Open</a>' : "") +
-          ' <button type="button" class="btn-refresh maker-link-del-btn" data-link-id="' + escapeHtml(ln.id || "") + '">Remove</button>' +
-          "</div>"
-        );
-      })
-      .join("");
-    el.querySelectorAll(".maker-link-del-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const lid = btn.getAttribute("data-link-id");
-        if (!currentProjectId || !lid) return;
-        fetch("/api/projects/" + encodeURIComponent(currentProjectId) + "/maker-links/" + encodeURIComponent(lid), { method: "DELETE" })
-          .then(() => loadMakerLinks(currentProjectId))
-          .catch(() => {});
-      });
-    });
-  }
-
-  function loadMakerLinks(projectId) {
-    if (!projectId) {
-      renderMakerLinks([]);
-      return;
-    }
-    fetch("/api/projects/" + encodeURIComponent(projectId) + "/maker-links")
-      .then((r) => (r.ok ? r.json() : { links: [] }))
-      .then((data) => renderMakerLinks(data.links || []))
-      .catch(() => renderMakerLinks([]));
-  }
-
-  document.getElementById("btn-maker-prepare")?.addEventListener("click", () => {
-    const statusEl = document.getElementById("project-maker-status");
-    const siteSel = document.getElementById("project-maker-site-select");
-    const site = siteSel ? siteSel.value : "jlcpcb";
-    if (!currentProjectId) {
-      if (statusEl) statusEl.textContent = "Save the project first before preparing a maker upload.";
-      return;
-    }
-    if (statusEl) statusEl.textContent = "Generating export package for " + site + "…";
-    fetch("/api/projects/" + encodeURIComponent(currentProjectId) + "/upload-to", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ site: site }),
-    })
-      .then((r) => r.json())
-      .then((data) => {
-        if (!data.success) {
-          if (statusEl) statusEl.textContent = "Error: " + (data.error || "failed");
-          return;
-        }
-        const dl = safeUrl(data.download_url);
-        const up = safeUrl(data.upload_url);
-        if (statusEl) {
-          statusEl.innerHTML =
-            "Prepared <strong>" + escapeHtml(data.filename || "") + "</strong> (" + escapeHtml(data.revision || "") + "). " +
-            (dl ? '<a href="' + escapeHtml(dl) + '" download>Download file</a> · ' : "") +
-            (up ? '<a href="' + escapeHtml(up) + '" target="_blank" rel="noopener">Open ' + escapeHtml(data.site?.name || site) + " upload</a>" : "");
-        }
-        loadMakerLinks(currentProjectId);
-      })
-      .catch((err) => {
-        if (statusEl) statusEl.textContent = "Error: " + err.message;
-      });
-  });
-
-  document.getElementById("btn-maker-save-link")?.addEventListener("click", () => {
-    const statusEl = document.getElementById("project-maker-status");
-    const siteSel = document.getElementById("project-maker-site-select");
-    const urlInput = document.getElementById("project-maker-link-url");
-    if (!currentProjectId) {
-      if (statusEl) statusEl.textContent = "Save the project first.";
-      return;
-    }
-    const url = (urlInput?.value || "").trim();
-    if (!url) {
-      if (statusEl) statusEl.textContent = "Enter a published project URL (https://…).";
-      return;
-    }
-    fetch("/api/projects/" + encodeURIComponent(currentProjectId) + "/maker-links", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ site_id: siteSel ? siteSel.value : "printables", url: url }),
-    })
-      .then((r) => r.json())
-      .then((data) => {
-        if (data.success) {
-          if (urlInput) urlInput.value = "";
-          if (statusEl) statusEl.textContent = "Project link saved.";
-          loadMakerLinks(currentProjectId);
-        } else if (statusEl) {
-          statusEl.textContent = "Error: " + (data.error || "invalid link");
-        }
-      })
-      .catch((err) => { if (statusEl) statusEl.textContent = "Error: " + err.message; });
-  });
-
-  function openProject(projectId) {
-    currentProjectId = projectId || "";
-    const titleEl = document.getElementById("project-title");
-    const descEl = document.getElementById("project-description");
-    const digiLink = document.getElementById("btn-bom-digikey");
-    const mouserLink = document.getElementById("btn-bom-mouser");
-    if (!projectId) {
-      if (titleEl) titleEl.value = "";
-      if (descEl) descEl.value = "";
-      currentMessages = [];
-      currentBom = [];
-      currentGeometry = null;
-      currentDesign = { pin_outs: [], wiring: [], schematic: "", enclosure: "", placements: [], enclosure_params: {}, pcb_outline: {} };
-      renderProjectMessages([]);
-      renderBom([]);
-      renderDesign(currentDesign);
-      if (digiLink) digiLink.href = "#";
-      if (mouserLink) mouserLink.href = "#";
-      setProjectExportLinks("");
-      renderMakerLinks([]);
-      return;
-    }
-    fetch("/api/projects/" + encodeURIComponent(projectId))
-      .then((r) => {
-        if (!r.ok) throw new Error("Not found");
-        return r.json();
-      })
-      .then((proj) => {
-        if (titleEl) titleEl.value = proj.title || "";
-        if (descEl) descEl.value = proj.description || "";
-        currentMessages = proj.conversation || [];
-        currentBom = proj.parts_bom || [];
-        currentDesign = {
-          pin_outs: proj.pin_outs || [],
-          wiring: proj.wiring || [],
-          schematic: proj.schematic || "",
-          enclosure: proj.enclosure || "",
-          placements: proj.placements || [],
-          enclosure_params: proj.enclosure_params || {},
-          pcb_outline: proj.pcb_outline || {},
-        };
-        const controllerSel = document.getElementById("project-controller");
-        if (controllerSel) {
-          const preferred = (proj.controller || "").trim() || (projectTemplatesData.inventory_controller_ids || [])[0];
-          if (preferred && Array.from(controllerSel.options).some((o) => o.value === preferred)) controllerSel.value = preferred;
-          onProjectControllerChange();
-        }
-        renderProjectMessages(currentMessages);
-        renderBom(currentBom);
-        renderDesign(currentDesign);
-        updateProjectCost();
-        if (digiLink) digiLink.href = "/api/projects/" + encodeURIComponent(projectId) + "/bom/digikey";
-        if (mouserLink) mouserLink.href = "/api/projects/" + encodeURIComponent(projectId) + "/bom/mouser";
-        setProjectExportLinks(projectId);
-        loadProjectGeometry(projectId);
-        loadMakerLinks(projectId);
-      })
-      .catch(() => {
-        currentMessages = [];
-        currentBom = [];
-        currentDesign = { pin_outs: [], wiring: [], schematic: "", enclosure: "" };
-        const controllerSel = document.getElementById("project-controller");
-        if (controllerSel && (projectTemplatesData.inventory_controller_ids || []).length) {
-          const def = projectTemplatesData.inventory_controller_ids[0];
-          if (Array.from(controllerSel.options).some((o) => o.value === def)) controllerSel.value = def;
-          onProjectControllerChange();
-        }
-        renderProjectMessages([]);
-        renderBom([]);
-        renderDesign(currentDesign);
-        updateProjectCost();
-      });
-  }
-
-  document.getElementById("project-select")?.addEventListener("change", (e) => openProject((e.target.value || "").trim()));
-  document.getElementById("btn-project-new")?.addEventListener("click", () => {
-    const sel = document.getElementById("project-select");
-    if (sel) sel.value = "";
-    openProject("");
-  });
-
-  const panelProjects = document.getElementById("panel-projects");
-  if (panelProjects) {
-    const obsProjects = new MutationObserver((mutations) => {
-      mutations.forEach((m) => {
-        if (m.attributeName === "hidden" && !panelProjects.hidden && currentProjectId) {
-          openProject(currentProjectId);
-        }
-      });
-    });
-    obsProjects.observe(panelProjects, { attributes: true });
-  }
-
-  document.getElementById("btn-project-send")?.addEventListener("click", () => {
-    const input = document.getElementById("project-message");
-    const msg = (input?.value || "").trim();
-    if (!msg) return;
-    if (input) input.value = "";
-    currentMessages.push({ role: "user", content: msg });
-    renderProjectMessages(currentMessages);
-    currentMessages.push({ role: "assistant", content: "" });
-    renderProjectMessages(currentMessages);
-    const messagesEl = document.getElementById("project-messages");
-    const streamDiv = messagesEl?.lastElementChild;
-    if (streamDiv) streamDiv.textContent = "";
-    fetch("/api/projects/ai/stream", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: msg, project_id: currentProjectId || undefined }),
-    })
-      .then((r) => {
-        if (!r.ok) return r.json().then((j) => { throw new Error(j.error || r.statusText); });
-        return r.body.getReader();
-      })
-      .then((reader) => {
-        const decoder = new TextDecoder();
-        let buffer = "";
-        let fullReply = "";
-        let suggestedBom = [];
-        let suggestedDesign = null;
-        function pump() {
-          return reader.read().then(({ done, value }) => {
-            if (value) {
-              buffer += decoder.decode(value, { stream: true });
-              const lines = buffer.split("\n");
-              buffer = lines.pop() || "";
-              for (const line of lines) {
-                if (line.startsWith("data: ")) {
-                  try {
-                    const data = JSON.parse(line.slice(6));
-                    if (data.delta) {
-                      fullReply += data.delta;
-                      if (streamDiv) streamDiv.appendChild(document.createTextNode(data.delta));
-                      if (messagesEl) messagesEl.scrollTop = messagesEl.scrollHeight;
-                    }
-                    if (data.done && data.suggested_bom) suggestedBom = data.suggested_bom;
-                    if (data.done && data.suggested_design) suggestedDesign = data.suggested_design;
-                  } catch (e) { /* skip */ }
-                }
-              }
-            }
-            if (!done) return pump();
-            if (buffer.startsWith("data: ")) {
-              try {
-                const data = JSON.parse(buffer.slice(6));
-                if (data.delta) {
-                  fullReply += data.delta;
-                  if (streamDiv) streamDiv.appendChild(document.createTextNode(data.delta));
-                }
-                if (data.done && data.suggested_bom) suggestedBom = data.suggested_bom || [];
-                if (data.done && data.suggested_design) suggestedDesign = data.suggested_design;
-              } catch (e) { /* skip */ }
-            }
-            currentMessages[currentMessages.length - 1].content = fullReply;
-            if (suggestedBom.length) {
-              currentBom = suggestedBom;
-              renderBom(currentBom);
-              updateProjectCost();
-            }
-            if (suggestedDesign && (suggestedDesign.pin_outs?.length || suggestedDesign.wiring?.length || suggestedDesign.schematic || suggestedDesign.enclosure || suggestedDesign.placements?.length)) {
-              currentDesign = {
-                pin_outs: suggestedDesign.pin_outs || [],
-                wiring: suggestedDesign.wiring || [],
-                schematic: suggestedDesign.schematic || "",
-                enclosure: suggestedDesign.enclosure || "",
-                placements: suggestedDesign.placements || [],
-                enclosure_params: suggestedDesign.enclosure_params || {},
-                pcb_outline: suggestedDesign.pcb_outline || {},
-              };
-              currentGeometry = null;
-              renderDesign(currentDesign);
-            }
-          });
-        }
-        return pump();
-      })
-      .catch((err) => {
-        const errMsg = "Error: " + err.message;
-        if (streamDiv) streamDiv.textContent = errMsg;
-        currentMessages[currentMessages.length - 1].content = errMsg;
-        renderProjectMessages(currentMessages);
-      });
-  });
-  document.getElementById("project-message")?.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      document.getElementById("btn-project-send")?.click();
-    }
-  });
-
-  document.getElementById("btn-project-check-inv")?.addEventListener("click", () => {
-    if (!currentProjectId) {
-      const st = document.getElementById("project-save-status");
-      if (st) { st.textContent = "Save the project first, or get a BOM from the AI."; st.className = "flash-status flash-error"; }
-      return;
-    }
-    fetch("/api/projects/" + encodeURIComponent(currentProjectId) + "/check-inventory")
-      .then((r) => r.json())
-      .then((data) => {
-        if (data.bom) {
-          const prev = currentBom;
-          currentBom = (data.bom || []).map((row, i) => ({
-            ...row,
-            unit_price: (prev[i] && (prev[i].unit_price != null && prev[i].unit_price !== "")) ? prev[i].unit_price : row.unit_price,
-          }));
-          renderBom(currentBom);
-          updateProjectCost();
-        }
-      })
-      .catch(() => {});
-  });
-
-  document.getElementById("btn-project-save")?.addEventListener("click", () => {
-    const title = (document.getElementById("project-title")?.value || "").trim();
-    const description = (document.getElementById("project-description")?.value || "").trim();
-    const statusEl = document.getElementById("project-save-status");
-    const parts_bom = currentBom.map((r) => {
-      const out = { name: r.name, part_number: r.part_number || "", quantity: r.quantity ?? 0 };
-      if (r.unit_price != null && r.unit_price !== "" && !isNaN(Number(r.unit_price))) out.unit_price = Number(r.unit_price);
-      return out;
-    });
-    const controllerVal = document.getElementById("project-controller")?.value?.trim() || undefined;
-    const payload = {
-      title: title || "Untitled project",
-      description,
-      parts_bom,
-      conversation: currentMessages,
-      pin_outs: currentDesign.pin_outs,
-      wiring: currentDesign.wiring,
-      schematic: currentDesign.schematic,
-      enclosure: currentDesign.enclosure,
-      placements: currentDesign.placements || [],
-      enclosure_params: currentDesign.enclosure_params || {},
-      pcb_outline: currentDesign.pcb_outline || {},
-      controller: controllerVal,
-    };
-    if (currentProjectId) {
-      fetch("/api/projects/" + encodeURIComponent(currentProjectId), {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      })
-        .then((r) => r.json())
-        .then((data) => {
-          if (data.error) throw new Error(data.error);
-          if (statusEl) { statusEl.textContent = "Saved."; statusEl.className = "flash-status flash-ok"; }
-          loadProjectGeometry(currentProjectId);
-        })
-        .catch((err) => {
-          if (statusEl) { statusEl.textContent = "Error: " + err.message; statusEl.className = "flash-status flash-error"; }
-        });
-    } else {
-      fetch("/api/projects", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      })
-        .then((r) => r.json())
-        .then((data) => {
-          if (data.error) throw new Error(data.error);
-          currentProjectId = data.id;
-          if (statusEl) { statusEl.textContent = "Saved as " + data.id + "."; statusEl.className = "flash-status flash-ok"; }
-          loadProjectsList();
-          const sel = document.getElementById("project-select");
-          if (sel) sel.value = currentProjectId;
-          const digiLink = document.getElementById("btn-bom-digikey");
-          const mouserLink = document.getElementById("btn-bom-mouser");
-          if (digiLink) digiLink.href = "/api/projects/" + encodeURIComponent(currentProjectId) + "/bom/digikey";
-          if (mouserLink) mouserLink.href = "/api/projects/" + encodeURIComponent(currentProjectId) + "/bom/mouser";
-          setProjectExportLinks(currentProjectId);
-          loadProjectGeometry(currentProjectId);
-          loadMakerLinks(currentProjectId);
-        })
-        .catch((err) => {
-          if (statusEl) { statusEl.textContent = "Error: " + err.message; statusEl.className = "flash-status flash-error"; }
-        });
-    }
-  });
-
-  setupVoiceInput(document.getElementById("project-message"), document.getElementById("btn-project-voice"));
-  loadProjectsList();
-  loadProjectTemplates();
-
-  function onProjectsTabActive() {
-    if (typeof THREE !== "undefined" && !scene3d) init3dPreview();
-    if (currentDesign) update3dPreview(currentDesign);
-    drawPcbPreview(currentDesign);
-  }
-
-  return { loadProjectsList, loadProjectTemplates, openProject, onProjectsTabActive };
+  await Promise.all([recheck(), shape(), tab === "make" ? Promise.all([tryApi("/api/maker-sites"), tryApi(url + "/maker-links")]).then(([a, b]) => { sites = a.sites || []; links = b.links || []; }) : null]);
+  draw();
+  if (opening?.id === id) { const { say: first } = opening; opening = null; say(first).catch((e) => toast(e.message, "oops")); }
+  return () => { gone = true; v3?.stop(); if (timer) save().catch(() => toast("The last change wasn’t saved.", "oops")); };
 }

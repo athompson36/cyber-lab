@@ -233,12 +233,27 @@ def _run_esptool_read_mac(cmd, port, chip=None, timeout=5):
     return (out.stdout or "") + (out.stderr or ""), out.returncode
 
 
+# The hardware number (MAC) each port's board last answered with. Chips can't tell a T-Beam 1W from a T-Deck, but this can.
+_port_macs: dict = {}
+
+
+def _note_mac(port, text):
+    m = re.search(r"MAC:\s*([0-9a-f]{2}(?::[0-9a-f]{2}){5,7})", text or "", re.IGNORECASE)
+    if m:
+        _port_macs[port] = m.group(1).lower()
+
+
+def last_mac(port):
+    return _port_macs.get(port)
+
+
 def detect_chip_on_port(port, timeout=5):
     """
     Run esptool read_mac on port to detect chip type. Returns (chip, error_message).
     chip is lowercase e.g. esp32s3, or None if detection failed.
     Tries auto-detect first, then --chip esp32s3 (T-Beam 1W, T-Deck Plus), then --chip esp32.
     """
+    _port_macs.pop(port, None)
     for cmd in _esptool_commands():
         try:
             last_error = None
@@ -248,6 +263,7 @@ def detect_chip_on_port(port, timeout=5):
                 if "No module named" in combined and cmd[0] == sys.executable:
                     continue
                 chip = _chip_from_esptool_output(combined)
+                _note_mac(port, combined)
                 if chip:
                     return chip, None
                 if rc != 0 and combined.strip():
@@ -259,6 +275,7 @@ def detect_chip_on_port(port, timeout=5):
                 try:
                     combined2, rc2 = _run_esptool_read_mac(cmd, port, chip=try_chip, timeout=timeout)
                     chip = _chip_from_esptool_output(combined2)
+                    _note_mac(port, combined2)
                     if chip:
                         return chip, None
                 except subprocess.TimeoutExpired:
@@ -298,6 +315,7 @@ def list_serial_ports_with_detection(timeout_per_port=4):
             "port": port,
             "description": desc,
             "chip": chip,
+            "mac": _port_macs.get(port),
             "detection_error": err if not chip else None,
             "suggested_device_ids": suggested,
         })
@@ -491,8 +509,8 @@ def _write_flash_args(dev: dict, bin_path: str = ""):
     return args
 
 
-def restore_flash(port: str, device_id: str, bin_path: str):
-    """Write bin_path to flash at 0x0. Returns (success, message)."""
+def restore_flash(port: str, device_id: str, bin_path: str, addr: str | None = None):
+    """Write a backup/image bin_path to flash at its inferred or explicit address. Returns (success, message)."""
     dev = _get_flash_device_cfg(device_id)
     if not dev:
         return False, f"Unknown device: {device_id}"
@@ -500,19 +518,22 @@ def restore_flash(port: str, device_id: str, bin_path: str):
         return False, "This device uses UF2 flashing. Use the magnetic pogo cable and copy a UF2 file to the HT-n5262 drive. See device notes."
     if not os.path.isfile(bin_path):
         return False, f"File not found: {bin_path}"
+    target_addr = (addr or "").strip() or flash_addr_from_contents(bin_path)
+    if not target_addr:
+        return False, "File does not look like a valid ESP32 firmware or backup image (refusing to overwrite bootloader at 0x0)."
     chip = dev["chip"]
     extra = _write_flash_args(dev, bin_path)
     ok, msg = _esptool(
         "--chip", chip,
         "--port", port,
-        "write-flash", *extra, "0x0", bin_path,
+        "write-flash", *extra, target_addr, bin_path,
         timeout=300,
     )
     return ok, msg
 
 
-def flash_firmware(port: str, device_id: str, bin_path: str, addr: str = "0x0"):
-    """Write firmware.bin to flash at addr. Returns (success, message)."""
+def flash_firmware(port: str, device_id: str, bin_path: str, addr: str | None = None):
+    """Write firmware.bin to flash at explicit or content-inferred addr. Returns (success, message)."""
     dev = _get_flash_device_cfg(device_id)
     if not dev:
         return False, f"Unknown device: {device_id}"
@@ -520,12 +541,15 @@ def flash_firmware(port: str, device_id: str, bin_path: str, addr: str = "0x0"):
         return False, "This device uses UF2 flashing. Use the magnetic pogo cable and copy a UF2 file to the HT-n5262 drive. See device notes."
     if not os.path.isfile(bin_path):
         return False, f"File not found: {bin_path}"
+    target_addr = (addr or "").strip() or flash_addr_from_contents(bin_path)
+    if not target_addr:
+        return False, "File does not look like a valid ESP32 firmware image (refusing to overwrite bootloader at 0x0)."
     chip = dev["chip"]
     extra = _write_flash_args(dev, bin_path)
     ok, msg = _esptool(
         "--chip", chip,
         "--port", port,
-        "write-flash", *extra, addr, bin_path,
+        "write-flash", *extra, target_addr, bin_path,
         timeout=300,
     )
     return ok, msg
@@ -807,6 +831,29 @@ def download_release_firmware(
     return True, os.path.relpath(dest_path, REPO_ROOT)
 
 
+def flash_addr_from_contents(bin_path: str) -> str | None:
+    """
+    Where a .bin belongs in an ESP32's flash, judged by what is in it rather than by its name.
+    0x0 for a whole image (partition table at 0x8000), 0x10000 for a program on its own, 0x9000 for a settings (NVS) backup.
+    None when it doesn't look like software for a board, so nothing should write it.
+    """
+    try:
+        size = os.path.getsize(bin_path)
+        if size == 0x6000:
+            return "0x9000"
+        if size in (4 * 1024 * 1024, 8 * 1024 * 1024, 16 * 1024 * 1024):
+            return "0x0"
+        with open(bin_path, "rb") as f:
+            first = f.read(1)
+            f.seek(0x8000)
+            table = f.read(2)
+    except OSError:
+        return None
+    if table == b"\xaa\x50":
+        return "0x0"
+    return "0x10000" if first == b"\xe9" else None
+
+
 def list_artifacts_and_backups(firmware_filter=None):
     """Return list of { path, name, type: artifact|backup, device?, firmware?, size }.
     firmware_filter: if set (meshtastic|meshcore|launcher), only include artifacts under that firmware folder.
@@ -840,6 +887,7 @@ def list_artifacts_and_backups(firmware_filter=None):
                                     "device": dev,
                                     "firmware": fw,
                                     "size": os.path.getsize(p) if os.path.isfile(p) else 0,
+                                    "addr": flash_addr_from_contents(p),
                                 })
                     elif name.endswith(".bin") and name not in _FLASH_EXCLUDE_BIN:
                         results.append({
@@ -849,6 +897,7 @@ def list_artifacts_and_backups(firmware_filter=None):
                             "device": dev,
                             "firmware": fw,
                             "size": os.path.getsize(full) if os.path.isfile(full) else 0,
+                            "addr": flash_addr_from_contents(full),
                         })
     # Backups
     if os.path.isdir(BACKUPS_DIR):
@@ -863,6 +912,7 @@ def list_artifacts_and_backups(firmware_filter=None):
                     "type": "backup",
                     "device": None,
                     "size": os.path.getsize(full),
+                    "addr": flash_addr_from_contents(full),
                 })
     return results
 

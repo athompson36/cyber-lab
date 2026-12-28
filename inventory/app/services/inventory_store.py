@@ -338,6 +338,93 @@ def add_item_to_yaml_and_db(
     return True, msg, slug
 
 
+def add_or_increment_item_in_yaml_and_db(
+    *,
+    name: str,
+    category: str = "component",
+    part_number: str | None = None,
+    quantity: int = 1,
+    notes: str = "",
+) -> tuple[bool, str, str | None, bool]:
+    """
+    Raise the quantity of a matching existing part (by part_number or name across all categories)
+    instead of creating a duplicate row; otherwise create a new item.
+    Returns (success, message, item_id, merged_existing).
+    """
+    if yaml is None:
+        return False, "PyYAML required to add to inventory", None, False
+
+    clean_name = (name or "").strip() or "item"
+    clean_pn = (part_number or "").strip()
+    add_qty = max(1, int(quantity) if quantity is not None else 1)
+    name_low = clean_name.lower()
+    pn_low = clean_pn.lower()
+
+    matched_entry: dict[str, Any] | None = None
+    matched_cat: str | None = None
+
+    with _store_lock:
+        # 1. Exact part_number match across all category files (strongest match), then exact name match
+        for pass_mode in ("part_number", "name"):
+            if pass_mode == "part_number" and not pn_low:
+                continue
+            for cat_key, fname in CATEGORY_FILES.items():
+                path = os.path.join(_items_dir(), fname)
+                if not os.path.isfile(path):
+                    continue
+                try:
+                    items = _read_category_yaml(path)
+                except (yaml.YAMLError, OSError):
+                    continue
+                for idx, it in enumerate(items):
+                    it_pn = str(it.get("part_number") or "").strip().lower()
+                    it_name = str(it.get("name") or "").strip().lower()
+                    is_match = (pass_mode == "part_number" and it_pn == pn_low) or (
+                        pass_mode == "name" and it_name == name_low
+                    )
+                    if is_match:
+                        old_qty = int(it.get("quantity") or 0)
+                        new_qty = old_qty + add_qty
+                        updated = dict(it)
+                        updated["quantity"] = new_qty
+                        items[idx] = updated
+                        try:
+                            _write_category_yaml(path, items)
+                        except OSError as e:
+                            return False, f"Cannot write inventory file: {e}", None, False
+                        matched_entry = updated
+                        matched_cat = cat_key
+                        break
+                if matched_entry is not None:
+                    break
+            if matched_entry is not None:
+                break
+
+    if matched_entry is not None and matched_cat is not None:
+        db_synced = False
+        try:
+            db_synced = upsert_item_in_db(matched_entry, matched_cat)
+        except Exception:
+            db_synced = False
+        item_id = str(matched_entry.get("id") or "")
+        msg = (
+            f"Updated '{matched_entry.get('name', clean_name)}' quantity to {matched_entry['quantity']} (+{add_qty})"
+            + (" and synced to database." if db_synced else ".")
+        )
+        return True, msg, item_id, True
+
+    ok, msg, slug = add_item_to_yaml_and_db(
+        item_id=None,
+        name=clean_name,
+        category=category or "component",
+        part_number=clean_pn or None,
+        quantity=add_qty,
+        notes=notes,
+        unique_suffix=True,
+    )
+    return ok, msg, slug, False
+
+
 def sync_db_from_yaml(db_path: str | None = None) -> int:
     """Rebuild SQLite inventory DB from all inventory/items/*.yaml files. Returns row count."""
     if yaml is None:

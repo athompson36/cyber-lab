@@ -8,7 +8,21 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Lab uses calen
 
 ## [Unreleased]
 
-- All planned roadmap milestones (Phases 0–5) completed; ready for `fs-dev` rollout and field validation.
+### Changed
+
+- **5-Room UI Redesign (`inventory/app/static/`, `inventory/app/templates/`):** Consolidated the 12 legacy tabs into five calm rooms (**Boards, Bench, Parts, Projects, Class**) plus **Settings** (Assistant, Voice, Bench camera, This server, Updates, Class), global **Find/Ask**, and the fullscreen **`/projection`** desk view. Self-hosted Inter font, modular ES frontend (19 modules), 4 CSS partials (`base.css`, `controls.css`, `phone.css`, `rooms.css`), and PWA cache bumped to `lab-v9`. Rewrote `inventory/app/e2e_playwright.py` and updated `docs/AGENT_FRONTEND_CONTEXT.md` & `docs/AGENT_SETUP_CONTEXT.md`.
+- **Server-side flash, inventory & voice updates:** Added binary-content flash address inference (`flash_addr_from_contents`) and cached port MAC tracking (`last_mac`) in `flash_ops.py`, added `POST /api/items` in `routes/inventory.py`, and aligned `voice_router.py` replies with the 5-room UI.
+
+### Fixed
+
+- **Bootloader overwrite protection:** `flash_ops.py`, `routes/flash.py`, and `services/build_jobs.py` no longer fall back to `0x0` when restoring or flashing unknown binaries; unrecognized `.bin` files are refused with HTTP `400` instead of overwriting the bootloader.
+- **EDU numeric grading accuracy (`modules/edu/grading.py`):** Numeric expected answers (e.g. `"36 watts"`) now verify numeric values instead of dropping <3-char tokens, preventing wrong numbers (`"12 watts"`) from receiving full marks and flagging numeric mismatches for teacher review.
+- **Local bind default & browser API token UI (`app.py`, `utils.js`, `settings.js`):** Local `python inventory/app/app.py` now defaults to `127.0.0.1` (Docker/`fs-dev` keep `0.0.0.0`, overridable via `CYBER_LAB_HOST_BIND`); added `GET /api/auth/status`, automatic `Authorization: Bearer` sending with a 401 access-key prompt modal, and **Settings → This server → Server access key**.
+- **Honest gradebook & RF preset messaging (`modules/edu/integration.py`, `classroom.js`, `region.js`):** Gradebook push receipts and UI explicitly record grades locally as ready for manual entry rather than implying live external LMS upload; radio presets state they are saved on the server until applied to the board.
+- **BOM arrival quantity merge (`services/inventory_store.py`, `device_ops.py`, `projects.js`):** Marking ordered BOM parts as arrived increments quantity on matching existing catalog entries (by part number or name) instead of creating duplicate inventory lines.
+- **100% offline 3D case preview (`static/vendor/three/`, `case3d.js`, `sw.js`):** Vendored `three@0.147.0` (`three.min.js` + `OrbitControls.js`) locally and precached them in `sw.js` so 3D enclosure previews work completely offline.
+- **Swapped-board detection on "Install when it's done" (`build.js`, `routes/flash.py`, `services/build_jobs.py`):** Captures the plugged-in board's MAC when a build+flash job starts and re-verifies it before flashing; aborts flashing safely if the board was unplugged or swapped mid-build.
+- **Cross-platform repo contract & tests:** Added `.gitkeep` to empty `devices/*/` contract subdirectories (`heltec_meshpocket_10000`, `heltec_t114_v3`, `heltec_t114_v4`) and skipped POSIX-only `.sh` subprocess tests cleanly on Windows.
 
 ---
 
